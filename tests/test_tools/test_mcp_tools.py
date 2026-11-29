@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from database.mcps import MCPConfig
+from database.mcps import MCPRecord
 from tools.mcp_tools import MCPUnavailableError, get_mcp_tools, url_connection
 
 
@@ -47,13 +47,13 @@ class TestGetMcpTools:
         with patch("tools.mcp_tools.get_mcp_by_id") as mock_get_mcp:
             with patch("tools.mcp_tools.MultiServerMCPClient") as mock_client_class:
                 mock_get_mcp.side_effect = [
-                    MCPConfig(
+                    MCPRecord(
                         id=mcp_id_1,
                         name="search",
                         url="http://search",
                         transport="streamable_http",
                     ),
-                    MCPConfig(
+                    MCPRecord(
                         id=mcp_id_2, name="files", url="http://files", transport="sse"
                     ),
                 ]
@@ -105,13 +105,13 @@ class TestGetMcpTools:
         with patch("tools.mcp_tools.get_mcp_by_id") as mock_get_mcp:
             with patch("tools.mcp_tools.MultiServerMCPClient") as mock_client_class:
                 mock_get_mcp.side_effect = [
-                    MCPConfig(
+                    MCPRecord(
                         id=mcp_id_1,
                         name="search",
                         url="http://search",
                         transport="streamable_http",
                     ),
-                    MCPConfig(
+                    MCPRecord(
                         id=mcp_id_2, name="files", url="http://files", transport="sse"
                     ),
                 ]
@@ -159,13 +159,13 @@ class TestGetMcpTools:
                     "tools.mcp_tools.asyncio.gather", wraps=__import__("asyncio").gather
                 ) as mock_gather:
                     mock_get_mcp.side_effect = [
-                        MCPConfig(
+                        MCPRecord(
                             id=mcp_id_1,
                             name="search",
                             url="http://search",
                             transport="streamable_http",
                         ),
-                        MCPConfig(
+                        MCPRecord(
                             id=mcp_id_2,
                             name="files",
                             url="http://files",

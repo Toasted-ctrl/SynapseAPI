@@ -7,7 +7,6 @@ from fastapi import HTTPException
 
 from database.providers import (
     NoProvidersFoundError,
-    Provider,
     ProviderConfiguration,
     ProviderExistsError,
     ProviderNotFoundError,
@@ -16,7 +15,6 @@ from database.providers import (
     delete_provider_record_by_id,
     get_all_provider_configurations,
     get_all_provider_records,
-    get_or_create_provider,
     get_provider_config,
     insert_provider_record,
 )
@@ -99,48 +97,6 @@ class TestUserProviderRegistry:
 
     def test_not_configured_lists_only_external_providers_missing_keys(self):
         assert self.reg.not_configured == ["Anthropic"]
-
-
-@pytest.mark.asyncio
-class TestGetOrCreateProvider:
-    KWARGS = dict(
-        name="Ollama-1",
-        langchain_con="ChatOllama",
-        base_url="http://ollama",
-        internal=True,
-        requires_api_key=False,
-        host="ollama-host",
-        mac_address="00:11:22:33:44:55",
-    )
-
-    async def test_returns_existing_provider_by_base_url(self):
-        existing = _provider_row()
-        session = make_session(scalar=[existing])
-
-        result = await get_or_create_provider(session=session, **self.KWARGS)
-
-        assert result.id == existing.id
-        assert params(session.scalar.await_args)[0] == "http://ollama"
-        session.add.assert_not_called()
-
-    async def test_creates_new_provider(self):
-        session = make_session(scalar=[None])
-
-        result = await get_or_create_provider(session=session, **self.KWARGS)
-
-        [added] = session.added
-        assert isinstance(added, ProvidersT)
-        assert added.host == "ollama-host"
-        session.flush.assert_awaited_once()
-        assert result == Provider(
-            id=added.id,
-            name="Ollama-1",
-            base_url="http://ollama",
-            internal=True,
-            requires_api_key=False,
-            langchain_con="ChatOllama",
-            mac_address="00:11:22:33:44:55",
-        )
 
 
 @pytest.mark.asyncio
@@ -278,7 +234,7 @@ class TestInsertProviderRecord:
         with pytest.raises(ProviderExistsError) as exc:
             await insert_provider_record(session=session, **self.KWARGS)
 
-        assert "Provider TestProvider already exists." in str(exc.value)
+        assert "Provider with name TestProvider already exists" in str(exc.value)
         # Verify the provider record was NOT added to the session
         assert len(session.added) == 0
 
@@ -374,7 +330,7 @@ class TestInsertProviderRecord:
                 mac_address="AA:BB:CC:DD:EE:FF",
             )
 
-        assert "Provider TestProvider already exists." in str(exc.value)
+        assert "Provider with name TestProvider already exists" in str(exc.value)
         assert len(session.added) == 0
 
 

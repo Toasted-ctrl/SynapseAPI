@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from api.v1.admin.tools import v1_mcps as mcps_module
 from auth.dep_verify_admin import depends_verify_admin
-from database.mcps import MCPConfig, MCPNotFoundError
+from database.mcps import MCPNameConflictError, MCPNotFoundError, MCPRecord
 from database.session import get_db_session
 
 MCP_ID = uuid.uuid4()
@@ -32,7 +32,7 @@ def _client(admin_ok: bool = True) -> TestClient:
 
 @pytest.fixture
 def insert_mcp():
-    with patch.object(mcps_module, "insert_mcp", new=AsyncMock()) as m:
+    with patch.object(mcps_module, "insert_mcp_record", new=AsyncMock()) as m:
         yield m
 
 
@@ -43,7 +43,7 @@ def delete_mcp():
 
 
 def test_adds_mcp(insert_mcp):
-    insert_mcp.return_value = MCPConfig(
+    insert_mcp.return_value = MCPRecord(
         id=MCP_ID,
         name="search",
         url="http://mcp.local/mcp",
@@ -58,7 +58,7 @@ def test_adds_mcp(insert_mcp):
         "transport": "streamable_http",
         "id": str(MCP_ID),
     }
-    assert insert_mcp.await_args.kwargs["mcp_config"] == MCPConfig(
+    assert insert_mcp.await_args.kwargs["mcp_config"] == MCPRecord(
         name="search", url="http://mcp.local/mcp", transport="streamable_http"
     )
 
@@ -68,6 +68,17 @@ def test_add_rejects_unsupported_transport(insert_mcp):
 
     assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
     insert_mcp.assert_not_awaited()
+
+
+def test_add_rejects_duplicate_name(insert_mcp):
+    insert_mcp.side_effect = MCPNameConflictError(
+        f"MCP with name '{BODY['name']}' already exists."
+    )
+
+    response = _client().post("/admin/tools/mcp", json=BODY)
+
+    assert response.status_code == status.HTTP_409_CONFLICT
+    assert "already exists" in response.json()["detail"]
 
 
 def test_deletes_mcp(delete_mcp):

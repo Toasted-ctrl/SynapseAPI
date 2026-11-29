@@ -5,12 +5,13 @@ from db_helpers import make_session, params, row
 
 from database.mcps import (
     MCP,
-    MCPConfig,
+    MCPNameConflictError,
     MCPNotFoundError,
+    MCPRecord,
     delete_mcp_by_id,
     get_mcp_by_id,
     get_mcps,
-    insert_mcp,
+    insert_mcp_record,
 )
 
 pytestmark = pytest.mark.asyncio
@@ -50,7 +51,7 @@ class TestGetMcpById:
 
         result = await get_mcp_by_id(session=session, mcp_id=mcp_id)
 
-        assert result == MCPConfig(
+        assert result == MCPRecord(
             id=mcp_id, name="search", url="http://mcp", transport="streamable_http"
         )
         assert params(session.execute.await_args) == [mcp_id]
@@ -63,18 +64,18 @@ class TestGetMcpById:
 
 
 class TestInsertMcp:
-    async def test_returns_config_with_generated_id(self):
+    async def test_returns_record_with_generated_id(self):
         session = make_session()
-        config = MCPConfig(
+        record = MCPRecord(
             name="test_mcp",
             url="http://localhost:8000",
             transport="streamable_http",
         )
 
-        result = await insert_mcp(session=session, mcp_config=config)
+        result = await insert_mcp_record(session=session, mcp_config=record)
 
         assert isinstance(result.id, uuid.UUID)
-        assert result == MCPConfig(
+        assert result == MCPRecord(
             id=result.id,
             name="test_mcp",
             url="http://localhost:8000",
@@ -83,13 +84,13 @@ class TestInsertMcp:
 
     async def test_adds_mcp_with_correct_fields(self):
         session = make_session()
-        config = MCPConfig(
+        record = MCPRecord(
             name="search",
             url="http://mcp-server",
             transport="sse",
         )
 
-        await insert_mcp(session=session, mcp_config=config)
+        await insert_mcp_record(session=session, mcp_config=record)
 
         assert len(session.added) == 1
         added = session.added[0]
@@ -101,17 +102,37 @@ class TestInsertMcp:
     async def test_uses_provided_id(self):
         session = make_session()
         provided_id = uuid.uuid4()
-        config = MCPConfig(
+        record = MCPRecord(
             id=provided_id,
             name="test",
             url="http://example.com",
             transport="http",
         )
 
-        result = await insert_mcp(session=session, mcp_config=config)
+        result = await insert_mcp_record(session=session, mcp_config=record)
 
         assert result.id == provided_id
         assert session.added[0].id == provided_id
+
+    async def test_raises_on_name_conflict(self):
+        session = make_session(
+            execute=[
+                row(
+                    id=uuid.uuid4(),
+                    name="duplicate",
+                    url="http://existing",
+                    transport="sse",
+                )
+            ]
+        )
+        record = MCPRecord(
+            name="duplicate",
+            url="http://new",
+            transport="streamable_http",
+        )
+
+        with pytest.raises(MCPNameConflictError, match="already exists"):
+            await insert_mcp_record(session=session, mcp_config=record)
 
 
 class TestDeleteMcp:

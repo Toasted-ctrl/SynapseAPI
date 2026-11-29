@@ -5,9 +5,9 @@ from database.models import (
     ModelAlreadyExistsError,
     ModelNotFoundError,
     ModelWithExpertise,
-    add_model_with_expertise,
     delete_model_by_name,
     get_models_by_expertise,
+    insert_model_with_expertise,
 )
 
 pytestmark = pytest.mark.asyncio
@@ -33,11 +33,11 @@ class TestGetModelsByExpertise:
         )
 
 
-class TestAddModelWithExpertise:
-    async def test_adds_new_model(self):
+class TestInsertModelWithExpertise:
+    async def test_inserts_new_model(self):
         session = make_session(execute=[None])
 
-        result = await add_model_with_expertise(
+        result = await insert_model_with_expertise(
             session=session, model_name="llama3", expertise="chat_completion"
         )
 
@@ -54,7 +54,7 @@ class TestAddModelWithExpertise:
         session = make_session(execute=[existing])
 
         with pytest.raises(ModelAlreadyExistsError) as exc_info:
-            await add_model_with_expertise(
+            await insert_model_with_expertise(
                 session=session, model_name="llama3", expertise="chat_completion"
             )
 
@@ -68,7 +68,7 @@ class TestAddModelWithExpertise:
         session = make_session(execute=[existing])
 
         with pytest.raises(ModelAlreadyExistsError) as exc_info:
-            await add_model_with_expertise(
+            await insert_model_with_expertise(
                 session=session, model_name="llama3", expertise="translation"
             )
 
@@ -78,7 +78,7 @@ class TestAddModelWithExpertise:
     async def test_duplicate_check_filters_on_name_only(self):
         session = make_session(execute=[None])
 
-        await add_model_with_expertise(
+        await insert_model_with_expertise(
             session=session, model_name="llama3", expertise="translation"
         )
 
@@ -87,7 +87,7 @@ class TestAddModelWithExpertise:
     async def test_refreshes_to_load_server_defaults(self):
         session = make_session(execute=[None])
 
-        await add_model_with_expertise(
+        await insert_model_with_expertise(
             session=session, model_name="llama3", expertise="chat_completion"
         )
 

@@ -5,198 +5,157 @@ import uuid
 from sqlalchemy import select
 
 from core.logging import get_logger
-from database.providers import get_or_create_provider
+from database.mcps import MCPNameConflictError, MCPRecord, insert_mcp_record
+from database.models import (
+    ModelAlreadyExistsError,
+    ModelSamplingAlreadyExistsError,
+    insert_model_sampling_record,
+    insert_model_with_expertise,
+)
+from database.providers import ProviderExistsError, insert_provider_record
 from database.schemas.clients import ClientsT
-from database.schemas.mcp import MCPsT
-from database.schemas.model_sampling import ModelSamplingT
-from database.schemas.models import ModelsT
 from database.schemas.persons_users import PersonsT, UsersT
 from database.schemas.providers import ProvidersT
 from database.schemas.user_keys import UserKeysT
-from database.schemas.vector_store import VectorStoreSettingsT
-from database.schemas.vector_store_collections import VectorStoreCollectionT
 from database.session import get_db_session_ctx
+from database.vector_store import (
+    VectorStoreAlreadyExistsError,
+    VectorStoreCollectionAlreadyExistsError,
+    insert_vector_store_collection_record,
+    insert_vector_store_settings_record,
+)
 from security.encryption import encrypt
 from security.hash import get_hash_sha256
 
 log = get_logger()
 
 
-async def create_preconfigured_providers() -> None:
-    """Loads the configure_init_providers.json file and adds all preconfigured providers to the database.
-    Will force a shutdown if the file appears misconfigured."""
+def _load_preconfigured_data(filename: str) -> dict:
+    """Load a JSON preconfiguration file from the module directory.
 
+    Attempts to locate and load the specified file from the same directory as this module.
+    The file must exist and contain valid JSON data.
+
+    Args:
+        filename: Name of the JSON file to load (relative to module directory).
+
+    Returns:
+        dict: The parsed JSON data from the file.
+
+    Raises:
+        SystemExit: Exits with code 1 if the file cannot be found, after logging an error.
+    """
     script_dir = os.path.dirname(os.path.abspath(__file__))
-    file_path = os.path.join(script_dir, "configure_init_providers.json")
+    file_path = os.path.join(script_dir, filename)
     if not os.path.exists(file_path):
-        log.error(
-            "ENV: CREATE_PRECONFIGURED_PROVIDERS is enabled, but 'configure_init_providers.json' is missing. Shutting down..."
-        )
+        log.error(f"Unable to locate '{filename}', shutting down ...")
         raise SystemExit(1)
-
     with open(file_path, "r", encoding="utf-8") as file:
         data = json.load(file)
+        log.info(f"Loaded '{filename}'.")
+    return data
 
-    if not data.get("configured", False):
+
+async def create_preconfigured_providers() -> None:
+    """Loads the configure_init_providers.json file and adds all preconfigured providers to the database."""
+
+    data = _load_preconfigured_data(filename="configure_init_providers.json")
+    providers = data.get("providers", [])
+    if not isinstance(providers, list):
         log.error(
-            "ENV: CREATE_PRECONFIGURED_PROVIDERS is enabled, but 'configure_init_providers.json' appears misconfigured. Shutting down..."
+            "'providers' in configure_init_providers.json must be a list, shutting down..."
         )
         raise SystemExit(1)
-
-    providers = data.get("providers")
-    if len(providers) == 0:
+    if not providers:
         log.info("No Providers to configure, skipping...")
         return
-
-    for provider in providers:
-        async with get_db_session_ctx() as session:
-            await get_or_create_provider(
-                session=session,
-                name=provider.get("name"),
-                langchain_con=provider.get("langchain_con"),
-                base_url=provider.get("base_url"),
-                internal=provider.get("internal"),
-                requires_api_key=provider.get("requires_api_key"),
-                host=provider.get("host"),
-                mac_address=provider.get("mac_address"),
-            )
-
-    return
+    async with get_db_session_ctx() as session:
+        for provider in providers:
+            name = provider.get("name")
+            if not name:
+                log.error("Provider missing required 'name' field, skipping...")
+                continue
+            try:
+                await insert_provider_record(
+                    session=session,
+                    name=name,
+                    langchain_con=provider.get("langchain_con"),
+                    base_url=provider.get("base_url"),
+                    internal=provider.get("internal"),
+                    requires_api_key=provider.get("requires_api_key"),
+                    host=provider.get("host"),
+                    mac_address=provider.get("mac_address"),
+                )
+            except ProviderExistsError as e:
+                log.info(f"{e}, skipping.")
 
 
 async def create_preconfigured_vector_store() -> None:
     """Loads the configure_init_vs.json file and adds all preconfigured vector stores to the database.
     Will force a shutdown if the file is missing."""
 
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    file_path = os.path.join(script_dir, "configure_init_vs.json")
-    if not os.path.exists(file_path):
+    data = _load_preconfigured_data(filename="configure_init_vs.json")
+    if not data:
         log.error(
-            "ENV: CREATE_PRECONFIGURED_VS is enabled, but 'configure_init_vs.json' is missing. Shutting down ..."
+            "'configure_init_vs.json' is empty or missing - no Vector Stores will be configured."
         )
-        raise SystemExit(1)
-
-    with open(file_path, "r", encoding="utf-8") as file:
-        data = json.load(file)
-
-    num_vs = len(data)
-    if num_vs == 0:
-        log.error(
-            "ENV: CREATE_PRECONFIGURED_VS is enabled, but 'configure_init_vs.json' is empty. Shutting down ..."
-        )
-        raise SystemExit(1)
-
+        return
     for vs in data:
         async with get_db_session_ctx() as session:
-            exists = (
-                await session.scalars(
-                    select(VectorStoreSettingsT).where(
-                        VectorStoreSettingsT.id == uuid.UUID(vs.get("id"))
-                    )
-                )
-            ).all()
-
-            if len(exists) > 0:
-                log.info(
-                    f"Vector Store '{vs.get('vendor')}' with URL '{vs.get('base_url')}' already exists, skipping ..."
-                )
-                continue
-
-            log.info(
-                f"Adding new Vector Store, vendor '{vs.get('vendor')}', URL '{vs.get('base_url')}' ..."
-            )
-            async with get_db_session_ctx() as session:
-                nvs = VectorStoreSettingsT(
-                    id=uuid.UUID(vs.get("id")),
-                    encrypted_api_key=encrypt(vs.get("api_key")),
+            try:
+                await insert_vector_store_settings_record(
+                    session=session,
                     vendor=vs.get("vendor"),
                     base_url=vs.get("base_url"),
+                    id=uuid.UUID(vs.get("id")),
+                    encrypted_api_key=encrypt(vs.get("api_key")),
                     port=vs.get("port"),
                 )
-
-                session.add(nvs)
-                log.info("Vectore Store added.")
-
-    log.info("DONE: All Vector Stores configured.")
+            except VectorStoreAlreadyExistsError as e:
+                log.info(f"{e}, skipping.")
 
 
 async def create_preconfigured_vector_store_collections() -> None:
     """Loads the configure_init_vs_colections.json file and adds all preconfigured collections to the database.
     Will force a shutdown if the file is missing."""
 
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    file_path = os.path.join(script_dir, "configure_init_vs_collections.json")
-    if not os.path.exists(file_path):
+    data = _load_preconfigured_data(filename="configure_init_vs_collections.json")
+    if not data:
         log.error(
-            "ENV: CREATE_PRECONFIGURED_VS_COLLECTIONS is enabled, but 'configure_init_vs_collections.json' is missing. "
-            "Shutting down ..."
+            "'configure_init_vs_collections.json' is empty or missing - no collections will be configured."
         )
-        raise SystemExit(1)
-
-    with open(file_path, "r", encoding="utf-8") as file:
-        data = json.load(file)
-
-    num_col = len(data)
-    if num_col == 0:
-        log.error(
-            "ENV: CREATE_PRECONFIGURED_VS is enabled, but 'configure_init_vs_collections.json' is empty. "
-            "Shutting down ..."
-        )
-        raise SystemExit(1)
+        return
 
     async with get_db_session_ctx() as session:
         for col in data:
-            exists = (
-                await session.scalars(
-                    select(VectorStoreCollectionT).where(
-                        VectorStoreCollectionT.id == uuid.UUID(col.get("id"))
-                    )
+            try:
+                await insert_vector_store_collection_record(
+                    session=session,
+                    name=col.get("name"),
+                    vector_store_id=uuid.UUID(col.get("vector_store_id")),
+                    e_provider=col.get("embedding_provider"),
+                    e_model=col.get("embedding_model"),
+                    e_dimensions=col.get("embedding_dimensions"),
+                    e_api_key=encrypt(col.get("api_key")),
+                    scope=col.get("scope"),
+                    id=uuid.UUID(col.get("id")),
+                    required_filters=col.get("required_filters"),
                 )
-            ).all()
+            except VectorStoreCollectionAlreadyExistsError as e:
+                log.info(f"{e}, skipping.")
 
-            if len(exists) > 0:
-                log.info(
-                    f"Vector Store collection '{col.get('name')}' already exists, skipping ..."
-                )
-                continue
 
-            log.info(f"Adding new Vector Store with name '{col.get('name')}' ...")
-            ncol = VectorStoreCollectionT(
-                id=uuid.UUID(col.get("id")),
-                name=col.get("name"),
-                vector_store_id=uuid.UUID(col.get("vector_store_id")),
-                e_provider=col.get("embedding_provider"),
-                e_model=col.get("embedding_model"),
-                e_dimensions=col.get("embedding_dimensions"),
-                e_api_key=encrypt(col.get("api_key")),
-                scope=col.get("scope"),
-                required_filters=col.get("required_filters"),
-            )
-
-            session.add(ncol)
-            log.info(f"Vector Store collection '{col.get('name')}' added.")
-
-    log.info("DONE: All Vector collections configured.")
+# TODO: Rework create_preconfigured_application_clients()
 
 
 async def create_preconfigured_application_clients() -> None:
     """Loads the configure_init_clients.json file and adds all preconfigured application clients to the database.
     Will force a shutdown if the file is missing."""
 
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    file_path = os.path.join(script_dir, "configure_init_clients.json")
-    if not os.path.exists(file_path):
-        log.error(
-            "ENV: CREATE_PRECONFIGURED_APPLICATION_CLIENTS is enabled, but 'configure_init_clients.json' is missing. "
-            "Shutting down ..."
-        )
-        raise SystemExit(1)
-
-    with open(file_path, "r", encoding="utf-8") as file:
-        data = json.load(file)
-
+    data = _load_preconfigured_data(filename="configure_init_clients.json")
     clients = data.get("applications")
-
+    if clients is None:
+        clients = []
     num_clients = len(clients)
     if num_clients == 0:
         log.error(
@@ -240,24 +199,17 @@ async def create_preconfigured_application_clients() -> None:
     log.info("DONE: All application Clients configured.")
 
 
+# TODO: Rework create_preconfigured_user_clients()
+
+
 async def create_preconfigured_user_clients() -> None:
     """Loads the configure_init_clients.json file and adds all preconfigured user clients to the database.
     Will force a shutdown if the file is missing."""
 
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    file_path = os.path.join(script_dir, "configure_init_clients.json")
-    if not os.path.exists(file_path):
-        log.error(
-            "ENV: CREATE_PRECONFIGURED_VS_COLLECTIONS is enabled, but 'configure_init_clients.json' is missing. "
-            "Shutting down ..."
-        )
-        raise SystemExit(1)
-
-    with open(file_path, "r", encoding="utf-8") as file:
-        data = json.load(file)
-
+    data = _load_preconfigured_data(filename="configure_init_clients.json")
     clients = data.get("users")
-
+    if clients is None:
+        clients = []
     num_clients = len(clients)
     if num_clients == 0:
         log.error(
@@ -391,147 +343,71 @@ async def create_preconfigured_user_clients() -> None:
 
 async def create_preconfigured_models() -> None:
     """Adds all preconfigured models to the ModelsT table based on their respective expertise."""
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    file_path = os.path.join(script_dir, "configure_model_types.json")
-    if not os.path.exists(file_path):
+
+    data = _load_preconfigured_data(filename="configure_model_types.json")
+    if not data:
         log.error(
-            "ENV: CREATE_PRECONFIGURED_MODELS is enabled, but 'configure_model_types.json' is missing. "
-            "Shutting down ..."
+            "'configure_model_types.json' is empty or missing - no models will be configured."
         )
-        raise SystemExit(1)
-
-    with open(file_path, "r", encoding="utf-8") as file:
-        data = json.load(file)
-
+        return
     async with get_db_session_ctx() as session:
-        chat_completion_models = data.get("chat_completion")
-        for model in chat_completion_models:
-            exists = (
-                await session.scalars(select(ModelsT).where(ModelsT.name == model))
-            ).all()
-            if not exists:
-                log.info(
-                    f"Model '{model}' does not exist in ModelsT with expertise 'chat_completion', adding ..."
-                )
-                nm = ModelsT(name=model, expertise="chat_completion")
-                session.add(nm)
-
-        translation_models = data.get("translation")
-        for model in translation_models:
-            exists = (
-                await session.scalars(select(ModelsT).where(ModelsT.name == model))
-            ).all()
-            if not exists:
-                log.info(
-                    f"Model '{model}' does not exist in ModelsT with expertise 'translation', adding ..."
-                )
-                nm = ModelsT(name=model, expertise="translation")
-                session.add(nm)
-
-        vector_embedding_models = data.get("vector_embedding")
-        for model in vector_embedding_models:
-            exists = (
-                await session.scalars(select(ModelsT).where(ModelsT.name == model))
-            ).all()
-            if not exists:
-                log.info(
-                    f"Model '{model}' does not exist in ModelsT with expertise 'vector_embedding', adding ..."
-                )
-                nm = ModelsT(name=model, expertise="vector_embedding")
-                session.add(nm)
-
-        system_one_models = data.get("system_one")
-        for model in system_one_models:
-            exists = (
-                await session.scalars(select(ModelsT).where(ModelsT.name == model))
-            ).all()
-            if not exists:
-                log.info(
-                    f"Model '{model}' does not exist in ModelsT with expertise 'system_one', adding ..."
-                )
-                nm = ModelsT(name=model, expertise="system_one")
-                session.add(nm)
+        for expertise, models in data.items():
+            if not models:
+                continue
+            for model in models:
+                try:
+                    await insert_model_with_expertise(session, model, expertise)
+                    log.info(f"Model '{model}' with expertise '{expertise}' added.")
+                except ModelAlreadyExistsError as e:
+                    log.info(f"{e}, skipping.")
 
 
 async def create_preconfigured_mcps() -> None:
     """Adds all preconfigured mcps to the MCPsT table."""
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    file_path = os.path.join(script_dir, "configure_init_mcps.json")
-    if not os.path.exists(file_path):
+
+    data = _load_preconfigured_data(filename="configure_init_mcps.json")
+    if not data:
         log.error(
-            "ENV: CREATE_PRECONFIGURED_MCPS is enabled, but 'configure_init_mcps.json' is missing. "
-            "Shutting down ..."
+            "'configure_init_mcps.json' is empty or missing - no MCPs will be configured."
         )
-        raise SystemExit(1)
-
-    with open(file_path, "r", encoding="utf-8") as file:
-        data = json.load(file)
-
+        return
     async with get_db_session_ctx() as session:
-        for mcp in data:
-            exists = (
-                await session.scalars(
-                    select(MCPsT).where(
-                        MCPsT.name == mcp.get("name"),
-                        MCPsT.transport == mcp.get("transport"),
-                        MCPsT.url == mcp.get("url"),
-                    )
+        for mcp_config in data:
+            try:
+                mcp_record = MCPRecord(
+                    name=mcp_config.get("name"),
+                    url=mcp_config.get("url"),
+                    transport=mcp_config.get("transport"),
                 )
-            ).all()
-
-            if exists:
-                continue
-
-            log.info(f"Adding MCP {mcp.get('name')} to MCPsT.")
-            nmcp = MCPsT(
-                name=mcp.get("name"), transport=mcp.get("transport"), url=mcp.get("url")
-            )
-
-            session.add(nmcp)
+                await insert_mcp_record(session, mcp_record)
+            except MCPNameConflictError as e:
+                log.info(f"{e}, skipping.")
 
 
 async def create_preconfigured_model_sampling() -> None:
     """Adds all preconfigured model sampling parameters to the ModelSamplingT table.
     Only new (model, provider, parameter) combinations are added, existing entries are left untouched."""
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    file_path = os.path.join(script_dir, "configure_model_sampling.json")
-    if not os.path.exists(file_path):
+
+    data = _load_preconfigured_data(filename="configure_model_sampling.json")
+    if not data:
         log.error(
-            "ENV: CREATE_PRECONFIGURED_MODEL_SAMPLING is enabled, but 'configure_model_sampling.json' is missing. "
-            "Shutting down ..."
+            "'configure_model_sampling.json' is empty or missing - no model sampling parameters will be configured."
         )
-        raise SystemExit(1)
-
-    with open(file_path, "r", encoding="utf-8") as file:
-        data = json.load(file)
-
+        return
     async with get_db_session_ctx() as session:
         for provider, models in data.items():
             for model in models:
                 for parameter, supported in model.get("capabilities", {}).items():
-                    exists = (
-                        await session.scalars(
-                            select(ModelSamplingT).where(
-                                ModelSamplingT.name == model.get("name"),
-                                ModelSamplingT.provider == provider,
-                                ModelSamplingT.parameter == parameter,
-                            )
+                    try:
+                        await insert_model_sampling_record(
+                            session=session,
+                            name=model.get("name"),
+                            provider=provider,
+                            parameter=parameter,
+                            supported=supported,
                         )
-                    ).all()
-
-                    if exists:
-                        continue
-
-                    log.info(
-                        f"Adding sampling parameter '{parameter}' for model '{model.get('name')}' ({provider}) to ModelSamplingT."
-                    )
-                    nms = ModelSamplingT(
-                        name=model.get("name"),
-                        provider=provider,
-                        parameter=parameter,
-                        supported=supported,
-                    )
-
-                    session.add(nms)
-
-    log.info("DONE: All model sampling parameters configured.")
+                        log.info(
+                            f"Adding sampling parameter '{parameter}' for model '{model.get('name')}' ({provider}) to ModelSamplingT."
+                        )
+                    except ModelSamplingAlreadyExistsError as e:
+                        log.info(f"{e}, skipping.")

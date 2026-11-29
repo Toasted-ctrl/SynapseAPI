@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.dep_verify_admin import depends_verify_admin
 from core.model_types import model_config
-from database.models import ModelAlreadyExistsError, add_model_with_expertise
+from database.models import ModelAlreadyExistsError, insert_model_with_expertise
 from database.session import get_db_session
 
 from .models import ModelCreate, ModelRead
@@ -26,7 +26,7 @@ async def admin_add_model_with_expertise(
     session: AsyncSession = Depends(get_db_session),
 ) -> ModelRead:
     try:
-        created = await add_model_with_expertise(
+        created = await insert_model_with_expertise(
             session=session, model_name=model.model_name, expertise=model.expertise
         )
     except ModelAlreadyExistsError as e:

@@ -5,7 +5,13 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.dep_verify_admin import depends_verify_admin
-from database.mcps import MCPConfig, MCPNotFoundError, delete_mcp_by_id, insert_mcp
+from database.mcps import (
+    MCPNameConflictError,
+    MCPNotFoundError,
+    MCPRecord,
+    delete_mcp_by_id,
+    insert_mcp_record,
+)
 from database.session import get_db_session
 
 from .models import MCPConfigurationCreate, MCPConfigurationRead
@@ -24,9 +30,12 @@ async def add_tools_mcp(
     payload: MCPConfigurationCreate,
     session: AsyncSession = Depends(get_db_session),
 ) -> MCPConfigurationRead:
-    mcp = await insert_mcp(
-        session=session, mcp_config=MCPConfig(**payload.model_dump())
-    )
+    try:
+        mcp = await insert_mcp_record(
+            session=session, mcp_config=MCPRecord(**payload.model_dump())
+        )
+    except MCPNameConflictError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
     return MCPConfigurationRead(**asdict(mcp))
 
 

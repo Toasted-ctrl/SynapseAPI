@@ -73,7 +73,7 @@ class TestGetDbSession:
             gen = get_db_session()
             await gen.__anext__()
 
-            mock_log.debug.assert_called_with("Opening database session")
+            mock_log.debug.assert_called_with("Opening database session.")
 
     async def test_get_db_session_logs_closing(self):
         """Test that closing a session is logged."""
@@ -103,8 +103,8 @@ class TestGetDbSession:
             # Check that both debug calls were made
             assert mock_log.debug.call_count == 2
             calls = mock_log.debug.call_args_list
-            assert calls[0][0][0] == "Opening database session"
-            assert calls[1][0][0] == "Closed database session"
+            assert calls[0][0][0] == "Opening database session."
+            assert calls[1][0][0] == "Closed database session."
 
     async def test_get_db_session_cleanup_on_exception(self):
         """Test that session cleanup happens even if an exception occurs during use."""
@@ -214,7 +214,7 @@ class TestGetDbSessionCtx:
             async with get_db_session_ctx():
                 pass
 
-        assert [c.args[0] for c in mock_log.debug.call_args_list] == [
-            "Opening database session",
-            "Closed database session",
+        assert [c.args[0] for c in mock_log.info.call_args_list] == [
+            "Opening database session.",
+            "Closed database session.",
         ]

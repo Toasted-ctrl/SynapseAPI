@@ -24,16 +24,16 @@ AsyncSessionLocal = async_sessionmaker(
 
 async def get_db_session() -> AsyncGenerator[AsyncSession]:
     """FastAPI dependency that yields an async database session."""
-    log.debug("Opening database session")
+    log.debug("Opening database session.")
     async with AsyncSessionLocal() as session, session.begin():
         yield session
-    log.debug("Closed database session")
+    log.debug("Closed database session.")
 
 
 @asynccontextmanager
 async def get_db_session_ctx() -> AsyncGenerator[AsyncSession]:
     """For use outside of FastAPI (scripts, workers, etc.)."""
-    log.debug("Opening database session")
+    log.info("Opening database session.")
     async with AsyncSessionLocal() as session, session.begin():
         yield session
-    log.debug("Closed database session")
+    log.info("Closed database session.")

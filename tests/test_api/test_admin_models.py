@@ -38,7 +38,10 @@ def _client(admin_ok: bool = True) -> TestClient:
 
 @pytest.fixture
 def add_model():
-    with patch.object(add_module, "add_model_with_expertise", new=AsyncMock()) as m:
+    with patch(
+        "api.v1.admin.models.v1_add_model_with_expertise.insert_model_with_expertise",
+        new=AsyncMock(),
+    ) as m:
         yield m
 
 

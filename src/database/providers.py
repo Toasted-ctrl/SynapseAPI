@@ -82,65 +82,6 @@ class UserProviderRegistry:
         return f"ProviderRegistry({list(self._providers.keys())})"
 
 
-async def get_or_create_provider(
-    session: AsyncSession,
-    name: str,
-    langchain_con: str,
-    base_url: str,
-    internal: bool,
-    requires_api_key: bool,
-    host: str | None = None,
-    mac_address: str | None = None,
-) -> Provider:
-    """Creates a new or fetches existing Provider."""
-
-    existing = await session.scalar(
-        select(ProvidersT).where(ProvidersT.base_url == base_url).limit(1)
-    )
-
-    if existing:
-        log.info(
-            f"Provider '{name}' with url '{base_url}' already exists, fetching existing Provider..."
-        )
-        return Provider(
-            id=existing.id,
-            name=existing.name,
-            base_url=existing.base_url,
-            internal=existing.internal,
-            requires_api_key=existing.requires_api_key,
-            langchain_con=LangChainCon(existing.langchain_con),
-        )
-
-    log.info("Creating new Provider...")
-
-    new_provider = ProvidersT(
-        name=name,
-        langchain_con=langchain_con,
-        base_url=base_url,
-        internal=internal,
-        requires_api_key=requires_api_key,
-        host=host,
-        mac_address=mac_address,
-    )
-
-    session.add(new_provider)
-    await session.flush()
-
-    log.info(
-        f"New Provider created with url '{new_provider.base_url}', returning new Provider..."
-    )
-
-    return Provider(
-        id=new_provider.id,
-        name=new_provider.name,
-        base_url=new_provider.base_url,
-        internal=new_provider.internal,
-        requires_api_key=new_provider.requires_api_key,
-        langchain_con=LangChainCon(new_provider.langchain_con),
-        mac_address=new_provider.mac_address,
-    )
-
-
 async def get_all_provider_configurations(
     session: AsyncSession, user_id: uuid.UUID
 ) -> UserProviderRegistry:
@@ -239,6 +180,7 @@ async def insert_provider_record(
     langchain_con: LangChainCon,
     session: AsyncSession,
     mac_address: str | None = None,
+    host: str | None = None,
 ) -> ProviderRecord:
     """Inserts a new ProviderRecord into the database after checking for duplicates.
 
@@ -289,11 +231,12 @@ async def insert_provider_record(
                 ProvidersT.requires_api_key == requires_api_key,
                 ProvidersT.langchain_con == langchain_con,
                 ProvidersT.mac_address == mac_address,
+                ProvidersT.host == host,
             )
         )
     ).scalar_one_or_none()
     if exists:
-        raise ProviderExistsError(f"Provider {name} already exists.")
+        raise ProviderExistsError(f"Provider with name {name} already exists")
     p = ProvidersT(
         name=name,
         base_url=base_url,
@@ -301,11 +244,12 @@ async def insert_provider_record(
         mac_address=mac_address,
         internal=internal,
         requires_api_key=requires_api_key,
+        host=host,
     )
     session.add(p)
     await session.flush()
     await session.refresh(p)
-    log.info(f"Added new Provider {name} at base_url {base_url}.")
+    log.info(f"Added new Provider {name} with base_url {base_url}.")
     return ProviderRecord(
         id=p.id,
         name=p.name,

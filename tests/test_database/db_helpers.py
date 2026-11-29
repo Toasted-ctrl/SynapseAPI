@@ -38,9 +38,13 @@ def make_session(execute=(), scalar=(), scalars=()):
             if getattr(obj, "created_date", None) is None:
                 obj.created_date = datetime.now()
 
-    session.execute = AsyncMock(side_effect=[_execute_result(r) for r in execute])
-    session.scalar = AsyncMock(side_effect=list(scalar))
-    session.scalars = AsyncMock(side_effect=[_scalars_result(r) for r in scalars])
+    session.execute = AsyncMock(
+        side_effect=[_execute_result(r) for r in execute] or [_execute_result(None)]
+    )
+    session.scalar = AsyncMock(side_effect=list(scalar) or [None])
+    session.scalars = AsyncMock(
+        side_effect=[_scalars_result(r) for r in scalars] or [_scalars_result([])]
+    )
     session.add = MagicMock(side_effect=session.added.append)
     session.flush = AsyncMock(side_effect=_flush)
     session.refresh = AsyncMock()
