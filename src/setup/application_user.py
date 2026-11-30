@@ -38,7 +38,7 @@ async def get_or_create_application_user(
         session=session,
         person_id=person.id,
         api_key_id=client_id,
-        key_type="Application",
+        client_type="Application",
         login_provider=login_provider,
         external_id=external_id,
     )

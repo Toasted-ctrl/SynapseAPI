@@ -38,13 +38,21 @@ CREATE_PRECONFIGURED_MODEL_SAMPLING = True
 log = get_logger()
 
 
-print("\n>>> STARTING INITIALiZATION PROCESS\n")
+print("\n>>> STARTING INITIALIZATION PROCESS")
 
 
 async def main() -> None:
     if CREATE_TABLES:
         print("\n---- STARTING TABLE CREATION ----\n")
         create_tables()
+
+    if CREATE_CHECKPOINT_TABLES:
+        print("\n---- STARTING CREATION OF CHECKPOINT TABLES ----\n")
+        with PostgresSaver.from_conn_string(
+            conn_string=config.PG_CHECKPOINTER_URL
+        ) as checkpointer:
+            checkpointer.setup()
+            log.info("Required tables created or already exist.")
 
     if CREATE_PRECONFIGURED_PROVIDERS:
         print("\n---- STARTING CREATION OF / CHECKING PRECONFIGURED PROVIDERS ----\n")
@@ -73,14 +81,6 @@ async def main() -> None:
             "\n---- STARTING CREATION OF / CHECKING PRECONFIGURED VECTOR STORE COLLECTIONS ----\n"
         )
         await create_preconfigured_vector_store_collections()
-
-    if CREATE_CHECKPOINT_TABLES:
-        print("\n---- STARTING CREATION OF CHECKPOINT TABLES ----\n")
-        with PostgresSaver.from_conn_string(
-            conn_string=config.PG_CHECKPOINTER_URL
-        ) as checkpointer:
-            checkpointer.setup()
-            log.info("DONE: Checkpoint tables created.")
 
     if CREATE_PRECONFIGURED_MODELS:
         print("\n---- STARTING ADDITION OF MODELS TO MODELST ----\n")

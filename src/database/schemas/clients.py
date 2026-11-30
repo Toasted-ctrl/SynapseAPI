@@ -20,7 +20,9 @@ class ClientsT(Base):
     __tablename__ = "clients"
 
     __table_args__ = (
-        CheckConstraint("key_type IN ('User', 'Application')", name="check_key_type"),
+        CheckConstraint(
+            "client_type IN ('User', 'Application')", name="check_client_type"
+        ),
         UniqueConstraint(
             "blind_index_client_name",
             "blind_index_owner_email",
@@ -34,10 +36,17 @@ class ClientsT(Base):
 
     api_key_hash: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
 
-    key_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    client_type: Mapped[str] = mapped_column(String(50), nullable=False)
 
-    created_date: Mapped[datetime] = mapped_column(
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
     )
 
     require_jwt: Mapped[bool] = mapped_column(Boolean, nullable=False)
@@ -49,10 +58,6 @@ class ClientsT(Base):
     )
 
     encrypted_owner_email: Mapped[str] = mapped_column(String(255), nullable=False)
-
-    encrypted_hmac_secret: Mapped[str] = mapped_column(
-        String(255), unique=True, nullable=False
-    )
 
     encrypted_client_name: Mapped[str] = mapped_column(String(100), nullable=False)
 

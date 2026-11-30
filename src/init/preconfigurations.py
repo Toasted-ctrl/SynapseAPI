@@ -5,6 +5,11 @@ import uuid
 from sqlalchemy import select
 
 from core.logging import get_logger
+from database.client import (
+    ClientRecord,
+    ClientRecordAlreadyExistsError,
+    insert_client_record,
+)
 from database.mcps import MCPNameConflictError, MCPRecord, insert_mcp_record
 from database.models import (
     ModelAlreadyExistsError,
@@ -145,9 +150,6 @@ async def create_preconfigured_vector_store_collections() -> None:
                 log.info(f"{e}, skipping.")
 
 
-# TODO: Rework create_preconfigured_application_clients()
-
-
 async def create_preconfigured_application_clients() -> None:
     """Loads the configure_init_clients.json file and adds all preconfigured application clients to the database.
     Will force a shutdown if the file is missing."""
@@ -155,48 +157,27 @@ async def create_preconfigured_application_clients() -> None:
     data = _load_preconfigured_data(filename="configure_init_clients.json")
     clients = data.get("applications")
     if clients is None:
-        clients = []
-    num_clients = len(clients)
-    if num_clients == 0:
-        log.error(
-            "ENV: CREATE_PRECONFIGURED_CLIENTS is enabled, but 'configure_init_clients.json' > 'applications' is empty. "
-            "Shutting down ..."
+        log.info(
+            "No application clients configured in configure_init_clients.json, skipping."
         )
-        raise SystemExit(1)
-
-    for client in clients:
-        async with get_db_session_ctx() as session:
-            exists = (
-                await session.scalars(
-                    select(ClientsT).where(ClientsT.id == client.get("id"))
-                )
-            ).all()
-
-            if len(exists) > 0:
-                log.info(
-                    f"Client '{client.get('client_name')}' already exists, skipping ..."
-                )
-                continue
-
-            nc = ClientsT(
+        return
+    async with get_db_session_ctx() as session:
+        for client in clients:
+            client_record = ClientRecord(
                 id=uuid.UUID(client.get("id")),
-                api_key_hash=get_hash_sha256(client.get("api_key")),
-                key_type="Application",
+                api_key=client.get("api_key"),
+                client_type="Application",
                 require_jwt=client.get("require_jwt"),
                 is_active=True,
                 require_external_id=True,
-                encrypted_owner_email=encrypt(client.get("owner_email")),
-                encrypted_hmac_secret=encrypt(client.get("hmac")),
-                encrypted_client_name=encrypt(client.get("client_name")),
-                encrypted_redirect_uri=encrypt(client.get("redirect_uri")),
-                blind_index_client_name=get_hash_sha256(client.get("client_name")),
-                blind_index_owner_email=get_hash_sha256(client.get("owner_email")),
+                owner_email=client.get("owner_email"),
+                client_name=client.get("client_name"),
+                redirect_uri=client.get("redirect_uri"),
             )
-
-            session.add(nc)
-            log.info(f"Added Client '{client.get('client_name')}' to the database ...")
-
-    log.info("DONE: All application Clients configured.")
+            try:
+                await insert_client_record(session=session, record=client_record)
+            except ClientRecordAlreadyExistsError as e:
+                log.info(f"{e}, skipping.")
 
 
 # TODO: Rework create_preconfigured_user_clients()
@@ -237,12 +218,11 @@ async def create_preconfigured_user_clients() -> None:
                 nc = ClientsT(
                     id=uuid.UUID(client.get("client_id")),
                     api_key_hash=get_hash_sha256(client.get("api_key")),
-                    key_type="User",
+                    client_type="User",
                     require_jwt=client.get("require_jwt"),
                     is_active=True,
                     require_external_id=True,
                     encrypted_owner_email=encrypt(client.get("owner_email")),
-                    encrypted_hmac_secret=encrypt(client.get("hmac")),
                     encrypted_client_name=encrypt(client.get("client_name")),
                     encrypted_redirect_uri=None,
                     blind_index_client_name=get_hash_sha256(client.get("client_name")),
@@ -357,7 +337,6 @@ async def create_preconfigured_models() -> None:
             for model in models:
                 try:
                     await insert_model_with_expertise(session, model, expertise)
-                    log.info(f"Model '{model}' with expertise '{expertise}' added.")
                 except ModelAlreadyExistsError as e:
                     log.info(f"{e}, skipping.")
 
@@ -405,9 +384,6 @@ async def create_preconfigured_model_sampling() -> None:
                             provider=provider,
                             parameter=parameter,
                             supported=supported,
-                        )
-                        log.info(
-                            f"Adding sampling parameter '{parameter}' for model '{model.get('name')}' ({provider}) to ModelSamplingT."
                         )
                     except ModelSamplingAlreadyExistsError as e:
                         log.info(f"{e}, skipping.")

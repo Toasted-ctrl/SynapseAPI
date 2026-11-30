@@ -37,6 +37,10 @@ def make_session(execute=(), scalar=(), scalars=()):
                 obj.id = uuid.uuid4()
             if getattr(obj, "created_date", None) is None:
                 obj.created_date = datetime.now()
+            if getattr(obj, "created_at", None) is None:
+                obj.created_at = datetime.now()
+            if getattr(obj, "updated_at", None) is None:
+                obj.updated_at = datetime.now()
 
     session.execute = AsyncMock(
         side_effect=[_execute_result(r) for r in execute] or [_execute_result(None)]

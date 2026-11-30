@@ -40,14 +40,14 @@ async def get_or_store_user(
     session: AsyncSession,
     person_id: uuid.UUID,
     api_key_id: uuid.UUID,
-    key_type: str,
+    client_type: str,
     login_provider: str | None = None,
     external_id: str | None = None,
 ) -> User:
 
-    if key_type == "Application" and external_id is None:
+    if client_type == "Application" and external_id is None:
         raise ValueError(
-            "Unable to fetch or add User, if key_type = 'Application', external_id must not be None"
+            "Unable to fetch or add User, if client_type = 'Application', external_id must not be None"
         )
 
     stored_user = await session.scalar(

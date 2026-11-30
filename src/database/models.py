@@ -4,8 +4,11 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.logging import get_logger
 from database.schemas.model_sampling import ModelSamplingT
 from database.schemas.models import ModelsT
+
+log = get_logger()
 
 
 class ModelAlreadyExistsError(ValueError):
@@ -78,6 +81,7 @@ async def insert_model_with_expertise(
     session.add(model)
     await session.flush()
     await session.refresh(model)
+    log.info(f"Model '{model_name}' with expertise '{expertise}' added.")
     return ModelWithExpertise(
         model_name=model.name,
         expertise=model.expertise,
@@ -164,7 +168,7 @@ async def insert_model_sampling_record(
     ).scalar_one_or_none()
     if existing:
         raise ModelSamplingAlreadyExistsError(
-            f"ModelSampling entry for model '{name}' (provider: {provider}, parameter: {parameter}) already exists"
+            f"ModelSampling entry for model '{name}' ({provider}), parameter: {parameter} already exists"
         )
     sampling = ModelSamplingT(
         name=name,
@@ -175,6 +179,9 @@ async def insert_model_sampling_record(
     session.add(sampling)
     await session.flush()
     await session.refresh(sampling)
+    log.info(
+        f"Adding sampling parameter '{parameter}' for model '{name}' ({provider})."
+    )
     return ModelSamplingRecord(
         name=sampling.name,
         provider=sampling.provider,

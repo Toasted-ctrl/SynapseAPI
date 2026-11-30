@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import MultipleResultsFound
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.dep_verify_client import KeyType, VerifiedClient, depends_get_client
+from auth.dep_verify_client import ClientType, VerifiedClient, depends_get_client
 from core.logging import get_logger
 from database.schemas.persons_users import UsersT
 from database.schemas.user_sessions import SessionsT
@@ -30,8 +30,8 @@ async def depends_verify_user(
     """Resolved a VerifiedClient to a VerifiedUser.
     Returns VerifiedUser if valid, otherwise raises HTTPException."""
 
-    match client.key_type:
-        case KeyType.APPLICATION:
+    match client.client_type:
+        case ClientType.APPLICATION:
             if not session_id:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
@@ -71,7 +71,7 @@ async def depends_verify_user(
             log.debug(f"Verified User: {user_session.user_id}")
             return VerifiedUser(id=user_session.user_id)
 
-        case KeyType.USER:
+        case ClientType.USER:
             try:
                 user = (
                     await session.execute(
@@ -95,7 +95,7 @@ async def depends_verify_user(
             return VerifiedUser(id=user.id)
 
         case _:
-            log.error(f"Invalid key_type: {client.key_type}")
+            log.error(f"Invalid client_type: {client.client_type}")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Unexpected error. Please contact your administrator.",

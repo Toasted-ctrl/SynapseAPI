@@ -41,7 +41,7 @@ class TestGetOrStoreUser:
             session=session,
             person_id=uuid.uuid4(),
             api_key_id=uuid.uuid4(),
-            key_type="User",
+            client_type="User",
         )
 
         assert result == User(id=existing_id)
@@ -56,7 +56,7 @@ class TestGetOrStoreUser:
             session=session,
             person_id=person_id,
             api_key_id=api_key_id,
-            key_type="Application",
+            client_type="Application",
             login_provider="Google",
             external_id="google-sub",
         )
@@ -78,7 +78,7 @@ class TestGetOrStoreUser:
             session=session,
             person_id=person_id,
             api_key_id=api_key_id,
-            key_type="Application",
+            client_type="Application",
             login_provider="Google",
             external_id="google-sub",
         )
@@ -95,7 +95,7 @@ class TestGetOrStoreUser:
                 session=session,
                 person_id=uuid.uuid4(),
                 api_key_id=uuid.uuid4(),
-                key_type="Application",
+                client_type="Application",
             )
 
         session.scalar.assert_not_awaited()
