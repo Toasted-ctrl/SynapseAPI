@@ -4,10 +4,11 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.v1.playground.models import AgentType
-from auth.dep_verify_user import VerifiedUser, depends_verify_user
+from auth.user import authenticate_user
 from core.logging import get_logger
 from database.agent import AgentNotFoundError, delete_agent_configuration
 from database.session import get_db_session
+from database.user import UserIdentity
 
 log = get_logger()
 
@@ -29,7 +30,7 @@ router = APIRouter()
 async def delete_conversational_agent(
     agent_id: UUID,
     session: AsyncSession = Depends(get_db_session),
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
 ) -> None:
     try:
         await delete_agent_configuration(

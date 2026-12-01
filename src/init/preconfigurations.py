@@ -6,8 +6,8 @@ from sqlalchemy import select
 
 from core.logging import get_logger
 from database.client import (
-    ClientRecord,
     ClientRecordAlreadyExistsError,
+    ClientRecordInsert,
     insert_client_record,
 )
 from database.mcps import MCPNameConflictError, MCPRecord, insert_mcp_record
@@ -163,7 +163,7 @@ async def create_preconfigured_application_clients() -> None:
         return
     async with get_db_session_ctx() as session:
         for client in clients:
-            client_record = ClientRecord(
+            client_record = ClientRecordInsert(
                 id=uuid.UUID(client.get("id")),
                 api_key=client.get("api_key"),
                 client_type="Application",

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.dep_verify_user import VerifiedUser, depends_verify_user
+from auth.user import authenticate_user
 from core.logging import get_logger
 from database.agent import (
     AgentNameTakenError,
@@ -9,6 +9,7 @@ from database.agent import (
     create_agent_configuration,
 )
 from database.session import get_db_session
+from database.user import UserIdentity
 
 from .models import AgentConfigurationCreate, AgentConfigurationRead
 
@@ -36,7 +37,7 @@ router = APIRouter()
 async def create_conversational_agent(
     payload: AgentConfigurationCreate,
     session: AsyncSession = Depends(get_db_session),
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
 ) -> AgentConfigurationRead:
     try:
         return await create_agent_configuration(

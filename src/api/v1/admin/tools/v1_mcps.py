@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.dep_verify_admin import depends_verify_admin
+from auth.admin import authenticate_admin
 from database.mcps import (
     MCPNameConflictError,
     MCPNotFoundError,
@@ -24,7 +24,7 @@ router = APIRouter()
     tags=["Admin / Tools"],
     description="Adds a new MCP tool to the database. Requires Admin permissions.",
     response_model=MCPConfigurationRead,
-    dependencies=[Depends(depends_verify_admin)],
+    dependencies=[Depends(authenticate_admin)],
 )
 async def add_tools_mcp(
     payload: MCPConfigurationCreate,
@@ -44,7 +44,7 @@ async def add_tools_mcp(
     tags=["Admin / Tools"],
     description="Deletes an MCP from the database. Requires Admin permissions.",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(depends_verify_admin)],
+    dependencies=[Depends(authenticate_admin)],
 )
 async def delete_mcp(
     mcp_id: UUID,

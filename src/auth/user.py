@@ -1,0 +1,70 @@
+from fastapi import Cookie, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from auth.client import authenticate_client
+from core.logging import get_logger
+from database.client import ClientIdentitySelect, ClientType
+from database.session import get_db_session
+from database.user import (
+    UserIdentity,
+    UserNotFoundError,
+    select_user_identity_from_user_id,
+    select_user_identity_from_client_id
+)
+from database.user_sessions import (
+    InvalidSessionIdError,
+    WebUserSessionSelect,
+    select_user_web_session,
+)
+
+log = get_logger()
+
+
+async def authenticate_user(
+    client: ClientIdentitySelect = Depends(authenticate_client),
+    session: AsyncSession = Depends(get_db_session),
+    session_id: str | None = Cookie(default=None),
+) -> UserIdentity:
+    """Resolved a VerifiedClient to a VerifiedUser.
+    Returns VerifiedUser if valid, otherwise raises HTTPException."""
+
+    match client.client_type:
+        case ClientType.APPLICATION:
+            if not session_id:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Missing session cookie",
+                )
+            try:
+                user_session: WebUserSessionSelect = await select_user_web_session(
+                    session=session, session_id=session_id
+                )
+            except InvalidSessionIdError as e:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)
+                )
+            try:
+                user: UserIdentity = await select_user_identity_from_user_id(
+                    session=session, user_id=user_session.user_id
+                )
+            except UserNotFoundError as e:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)
+                )
+            log.debug(f"Verified User: {user.id}")
+            return user
+        case ClientType.USER:
+            try:
+                user: UserIdentity = await select_user_identity_from_client_id(
+                    session=session, client_id=client.id
+                )
+            except UserNotFoundError as e:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+            log.debug(f"Verified User: {user.id}")
+            return user
+        case _:
+            log.error(f"Invalid client_type: {client.client_type}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Unexpected error. Please contact your administrator.",
+            )

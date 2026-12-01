@@ -3,7 +3,7 @@ from dataclasses import asdict
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.dep_verify_admin import depends_verify_admin
+from auth.admin import authenticate_admin
 from core.model_types import model_config
 from database.models import ModelAlreadyExistsError, insert_model_with_expertise
 from database.session import get_db_session
@@ -19,7 +19,7 @@ router = APIRouter()
     description="Register a new model with an expertise. Requires Admin permissions.",
     response_model=ModelRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(depends_verify_admin)],
+    dependencies=[Depends(authenticate_admin)],
 )
 async def admin_add_model_with_expertise(
     model: ModelCreate,

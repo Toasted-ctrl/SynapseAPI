@@ -3,7 +3,7 @@ from dataclasses import asdict
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.dep_verify_admin import depends_verify_admin
+from auth.admin import authenticate_admin
 from database.providers import ProviderExistsError, insert_provider_record
 from database.session import get_db_session
 
@@ -18,7 +18,7 @@ router = APIRouter()
     description="Register a new provider. Requires Admin permissions.",
     response_model=ProviderRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(depends_verify_admin)],
+    dependencies=[Depends(authenticate_admin)],
 )
 async def admin_add_provider(
     provider: ProviderCreate,

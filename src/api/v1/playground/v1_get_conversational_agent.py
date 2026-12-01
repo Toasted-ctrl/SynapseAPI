@@ -3,10 +3,11 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.dep_verify_user import VerifiedUser, depends_verify_user
+from auth.user import authenticate_user
 from core.logging import get_logger
 from database.agent import AgentNotFoundError, get_agent_configuration
 from database.session import get_db_session
+from database.user import UserIdentity
 
 from .models import AgentConfigurationRead
 
@@ -31,7 +32,7 @@ router = APIRouter()
 async def get_conversational_agent(
     agent_id: UUID,
     session: AsyncSession = Depends(get_db_session),
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
 ) -> AgentConfigurationRead:
     try:
         return await get_agent_configuration(

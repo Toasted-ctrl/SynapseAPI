@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime
+from enum import Enum
 from uuid import UUID
 
 from sqlalchemy import select
@@ -40,8 +41,13 @@ async def get_client_from_client_id(
     )
 
 
+class ClientType(str, Enum):
+    APPLICATION = "Application"
+    USER = "User"
+
+
 @dataclass(frozen=True)
-class ClientRecord:
+class ClientRecordInsert:
     api_key: str
     client_type: str
     require_jwt: bool
@@ -49,10 +55,29 @@ class ClientRecord:
     require_external_id: bool
     owner_email: str
     client_name: str
-    redirect_uri: str
-    created_at: datetime | None = None
-    updated_at: datetime | None = None
+    redirect_uri: str | None = None
     id: UUID | None = None
+
+
+@dataclass(frozen=True)
+class ClientRecordSelect:
+    id: UUID
+    api_key: str
+    client_type: ClientType
+    require_jwt: bool
+    is_active: bool
+    require_external_id: bool
+    owner_email: str
+    client_name: str
+    created_at: datetime
+    updated_at: datetime
+    redirect_uri: str | None = None
+
+
+@dataclass(frozen=True)
+class ClientIdentitySelect:
+    id: UUID
+    client_type: ClientType
 
 
 class ClientRecordAlreadyExistsError(ValueError):
@@ -61,9 +86,15 @@ class ClientRecordAlreadyExistsError(ValueError):
     pass
 
 
+class InvalidKeyError(LookupError):
+    """Raised when an API key does not match any active client record."""
+
+    pass
+
+
 async def insert_client_record(
-    session: AsyncSession, record: ClientRecord
-) -> ClientRecord:
+    session: AsyncSession, record: ClientRecordInsert
+) -> ClientRecordSelect:
     """Inserts a new client record into the database.
 
     Checks if a client with the same client_name and owner_email already exists
@@ -72,10 +103,10 @@ async def insert_client_record(
 
     Args:
         session: Async SQLAlchemy session
-        record: ClientRecord containing client data (plaintext fields will be encrypted)
+        record: ClientRecordInsert containing client data (plaintext fields will be encrypted)
 
     Returns:
-        ClientRecord with id set, and encrypted fields transformed to DB format
+        ClientRecordSelect with id set, and encrypted fields transformed to DB format
     """
     exists = (
         await session.execute(
@@ -108,9 +139,9 @@ async def insert_client_record(
     await session.flush()
     await session.refresh(c)
     log.info(f"Inserted new client with name {record.client_name}, ID {c.id}.")
-    return ClientRecord(
+    return ClientRecordSelect(
         api_key=record.api_key,
-        client_type=c.client_type,
+        client_type=ClientType(c.client_type),
         require_jwt=c.require_jwt,
         is_active=c.is_active,
         require_external_id=c.require_external_id,
@@ -120,4 +151,37 @@ async def insert_client_record(
         created_at=c.created_at,
         updated_at=c.updated_at,
         id=c.id,
+    )
+
+
+async def select_client_identity_from_api_key(
+    session: AsyncSession, api_key: str
+) -> ClientIdentitySelect:
+    """Returns a ClientIdentitySelect for a valid, active API key.
+
+    Args:
+        session: Async SQLAlchemy session
+        api_key: The API key to look up
+
+    Returns:
+        ClientIdentitySelect with the client's id and type
+
+    Raises:
+        InvalidKeyError: If no active client matches the API key hash
+    """
+    api_key_hash = get_hash_sha256(api_key)
+    c = (
+        await session.execute(
+            select(ClientsT).where(
+                ClientsT.api_key_hash == api_key_hash, ClientsT.is_active
+            )
+        )
+    ).scalar_one_or_none()
+    if c is None or not c.is_active:
+        log.warning(f"Invalid API key (hash prefix {api_key_hash[:10]}).")
+        raise InvalidKeyError("Invalid API key")
+    log.debug(f"Returning ClientIdentitySelect for client ID: '{c.id}'.")
+    return ClientIdentitySelect(
+        id=c.id,
+        client_type=ClientType(c.client_type),
     )

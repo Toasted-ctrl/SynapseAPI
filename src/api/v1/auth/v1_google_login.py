@@ -7,10 +7,15 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.dep_verify_client import VerifiedClient, verify_client_from_application_id
 from core.config import config
 from core.logging import get_logger
-from database.client import ApplicationClient, get_client_from_client_id
+from database.client import (
+    ApplicationClient,
+    ClientIdentitySelect,
+    InvalidKeyError,
+    get_client_from_client_id,
+    select_client_identity_from_api_key,
+)
 from database.session import get_db_session
 from database.user_sessions import post_session
 from security.encryption import decrypt
@@ -52,9 +57,12 @@ async def google_login(
     # TODO: For frontend apps the api key is actually the application ID.
     # We'll want to change that and make it more clear in the schema.
 
-    client: VerifiedClient = await verify_client_from_application_id(
-        application_id=application_id, session=session
-    )
+    try:
+        client: ClientIdentitySelect = await select_client_identity_from_api_key(
+            api_key=application_id, session=session
+        )
+    except InvalidKeyError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
 
     state_data = json.dumps({"client_id": str(client.id)})
     state = base64.urlsafe_b64encode(state_data.encode()).decode()

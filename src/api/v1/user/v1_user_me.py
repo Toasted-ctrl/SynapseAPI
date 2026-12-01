@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.dep_verify_user import VerifiedUser, depends_verify_user
+from auth.user import authenticate_user
 from core.logging import get_logger
 from database.admin_users import (
     NoAdminError,
@@ -10,7 +10,7 @@ from database.admin_users import (
 )
 from database.person import PersonDetails, get_person_by_person_id
 from database.session import get_db_session
-from database.user import UserDetails, get_user_by_user_id
+from database.user import UserDetails, get_user_by_user_id, UserIdentity
 
 from .models import AuthenticatedUserRead
 
@@ -27,7 +27,7 @@ router = APIRouter()
     description="Returns the user_id, first name, last name and email address of the authenticated User.",
 )
 async def me(
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ) -> AuthenticatedUserRead:
 

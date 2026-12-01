@@ -4,11 +4,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi_cache.decorator import cache
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.dep_verify_user import VerifiedUser, depends_verify_user
+from auth.user import authenticate_user
 from core.cache import cache_key_builder
 from core.logging import get_logger
 from database.model_sampling import ModelSampling, get_model_sampling_settings
 from database.session import get_db_session
+from database.user import UserIdentity
 from providers.models import get_all_models
 
 from .models import ModelSamplingRead, ProviderModelsRead
@@ -29,7 +30,7 @@ router = APIRouter()
 async def get_models(
     request: Request,
     response: Response,
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ) -> ProviderModelsRead:
     pm = await get_all_models(session=session, user_id=user.id)

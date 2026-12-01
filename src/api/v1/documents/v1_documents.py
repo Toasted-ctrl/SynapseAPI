@@ -3,12 +3,13 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.dep_verify_user import VerifiedUser, depends_verify_user
+from auth.user import authenticate_user
 from database.documents_users import (
     delete_user_document_by_document_id,
     get_user_documents_by_scope,
 )
 from database.session import get_db_session
+from database.user import UserIdentity
 
 from .models import DocumentDeleteRead, DocumentsRead
 
@@ -23,7 +24,7 @@ router = APIRouter()
 )
 async def get_documents(
     scope: str,
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ) -> DocumentsRead:
     if scope in ["user_vs_files", "user_vs_memories", "user_vs_skills"]:
@@ -49,7 +50,7 @@ async def get_documents(
 async def delete_document(
     document_id: str,
     scope: str,
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ) -> DocumentDeleteRead:
     try:

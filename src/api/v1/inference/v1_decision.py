@@ -3,7 +3,7 @@ from httpx import ConnectError, ConnectTimeout, HTTPStatusError, ReadTimeout
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.v1.playground.models import DecisionState, DecisionStateType
-from auth.dep_verify_user import VerifiedUser, depends_verify_user
+from auth.user import authenticate_user
 from core.logging import get_logger
 from core.model_types import ModelType
 from database.agent import AgentNotFoundError, get_decision_agent_configuration
@@ -13,6 +13,7 @@ from database.providers import (
     get_all_provider_configurations,
 )
 from database.session import get_db_session
+from database.user import UserIdentity
 from providers.melious.system_one import get_decision
 
 from .helpers import DecisionSettings, get_provider_configuration
@@ -79,7 +80,7 @@ def _render_state(state: str | dict[str, str], config: DecisionState) -> str:
 )
 async def decision(
     payload: DecisionCreate,
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ) -> DecisionRead:
     try:

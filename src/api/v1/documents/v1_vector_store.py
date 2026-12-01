@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.dep_verify_user import VerifiedUser, depends_verify_user
+from auth.user import authenticate_user
 from core.logging import get_logger
 from database.documents_users import store_user_document
 from database.providers import (
@@ -11,6 +11,7 @@ from database.providers import (
     get_all_provider_configurations,
 )
 from database.session import get_db_session
+from database.user import UserIdentity
 from database.vector_store import VectorStoreConfig, get_vector_store_settings
 from vs.get_vs import get_vector_store
 from vs.save_docs import VectorStoreScope, save_docs
@@ -37,7 +38,7 @@ log = get_logger()
 async def store_semantic_document(
     payload: VectorStoreDocumentsCreate,
     scope: str,
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ) -> VectorStoreDocumentsRead:
 
@@ -115,7 +116,7 @@ async def store_semantic_document(
 async def search_document(
     scope: str,
     payload: VectorStoreSearchCreate,
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ):
 

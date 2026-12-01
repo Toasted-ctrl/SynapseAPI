@@ -3,9 +3,10 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.dep_verify_user import VerifiedUser, depends_verify_user
+from auth.user import authenticate_user
 from core.logging import get_logger
 from database.session import get_db_session
+from database.user import UserIdentity
 from database.user_skills import (
     SkillDescription,
     get_user_skill_by_skill_id,
@@ -29,7 +30,7 @@ log = get_logger()
 async def create_skill(
     scope: str,
     payload: SkillCreate,
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ) -> SkillCreateRead:
     """Create a new user skill.
@@ -79,7 +80,7 @@ async def create_skill(
 async def get_skill(
     skill_id: str,
     scope: str,
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ) -> SkillRead:
     try:
@@ -120,7 +121,7 @@ async def get_skill(
 async def put_skill(
     scope: str,
     payload: SkillReplace,
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ) -> SkillRead:
     try:

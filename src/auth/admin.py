@@ -6,8 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.admin_users import NoAdminError, get_admin_user_by_user_id
 from database.session import get_db_session
+from database.user import UserIdentity
 
-from .dep_verify_user import VerifiedUser, depends_verify_user
+from .user import authenticate_user
 
 
 @dataclass(frozen=True)
@@ -15,8 +16,8 @@ class VerifiedAdmin:
     id: UUID
 
 
-async def depends_verify_admin(
-    user: VerifiedUser = Depends(depends_verify_user),
+async def authenticate_admin(
+    user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ) -> VerifiedAdmin:
     try:
@@ -31,8 +32,8 @@ class VerifiedSuperAdmin:
     id: UUID
 
 
-async def depends_verify_super_admin(
-    user: VerifiedUser = Depends(depends_verify_user),
+async def authenticate_super_admin(
+    user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ) -> VerifiedSuperAdmin:
     try:

@@ -2,11 +2,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.v1.playground.models import AgentType
-from auth.dep_verify_user import VerifiedUser, depends_verify_user
+from auth.user import authenticate_user
 from core.logging import get_logger
 from database.agent import list_agents_owned_by_user
 from database.agent_sharing import list_agents_shared_with_user
 from database.session import get_db_session
+from database.user import UserIdentity
 
 from .models import AgentListRead
 
@@ -31,7 +32,7 @@ async def get_agents(
     access_type: str,
     agent_type: AgentType = AgentType.CONVERSATIONAL,
     session: AsyncSession = Depends(get_db_session),
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
 ) -> AgentListRead:
     if access_type not in ["User Owned", "All"]:
         raise HTTPException(

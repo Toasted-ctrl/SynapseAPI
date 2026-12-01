@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.dep_verify_user import VerifiedUser, depends_verify_user
+from auth.user import authenticate_user
 from database.agent_sharing import (
     AgentAlreadySharedError,
     AgentNotFoundOrNotOwnedError,
@@ -14,6 +14,7 @@ from database.agent_sharing import (
     share_agent_with_user_id,
 )
 from database.session import get_db_session
+from database.user import UserIdentity
 
 from .models import GrantAgentAccessRead, UserAgentAccessRead
 
@@ -31,7 +32,7 @@ router = APIRouter()
 )
 async def get_agent_shared_users(
     agent_id: UUID,
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ) -> UserAgentAccessRead:
     try:
@@ -57,7 +58,7 @@ async def get_agent_shared_users(
 async def share_agent(
     agent_id: UUID,
     share_with_user_id: UUID,
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ) -> GrantAgentAccessRead:
     try:
@@ -99,7 +100,7 @@ async def share_agent(
 async def revoke_agent_access(
     agent_id: UUID,
     revoke_from_user_id: UUID,
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ) -> None:
     try:

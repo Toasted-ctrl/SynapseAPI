@@ -5,13 +5,13 @@ import pytest
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.dep_verify_admin import (
+from auth.admin import (
     VerifiedAdmin,
     VerifiedSuperAdmin,
-    depends_verify_admin,
-    depends_verify_super_admin,
+    authenticate_admin,
+    authenticate_super_admin,
 )
-from auth.dep_verify_user import VerifiedUser
+from auth.user import VerifiedUser
 from database.admin_users import NoAdminError, UserAdminSettings
 
 pytestmark = pytest.mark.asyncio
@@ -23,7 +23,7 @@ def admin_settings(user_id: uuid.UUID, is_super_admin: bool = False):
 
 
 class TestDependsVerifyAdmin:
-    """Tests for the depends_verify_admin dependency function."""
+    """Tests for the authenticate_admin dependency function."""
 
     @pytest.fixture
     def verified_user(self):
@@ -39,7 +39,7 @@ class TestDependsVerifyAdmin:
     def mock_get_admin_user_by_user_id(self):
         """Mock the get_admin_user_by_user_id function."""
         with patch(
-            "auth.dep_verify_admin.get_admin_user_by_user_id",
+            "auth.admin.get_admin_user_by_user_id",
             new=AsyncMock(),
         ) as mock:
             yield mock
@@ -51,7 +51,7 @@ class TestDependsVerifyAdmin:
         user_id = verified_user.id
         mock_get_admin_user_by_user_id.return_value = admin_settings(user_id)
 
-        result = await depends_verify_admin(user=verified_user, session=mock_session)
+        result = await authenticate_admin(user=verified_user, session=mock_session)
 
         assert isinstance(result, VerifiedAdmin)
         assert result.id == user_id
@@ -67,7 +67,7 @@ class TestDependsVerifyAdmin:
         mock_get_admin_user_by_user_id.side_effect = NoAdminError(error_message)
 
         with pytest.raises(HTTPException) as exc_info:
-            await depends_verify_admin(user=verified_user, session=mock_session)
+            await authenticate_admin(user=verified_user, session=mock_session)
 
         assert exc_info.value.status_code == status.HTTP_403_FORBIDDEN
         assert str(exc_info.value.detail) == error_message
@@ -82,7 +82,7 @@ class TestDependsVerifyAdmin:
         expected_user_id = verified_user.id
         mock_get_admin_user_by_user_id.return_value = admin_settings(expected_user_id)
 
-        await depends_verify_admin(user=verified_user, session=mock_session)
+        await authenticate_admin(user=verified_user, session=mock_session)
 
         mock_get_admin_user_by_user_id.assert_awaited_once()
         call_args = mock_get_admin_user_by_user_id.await_args
@@ -96,7 +96,7 @@ class TestDependsVerifyAdmin:
         returned_user_id = uuid.uuid4()
         mock_get_admin_user_by_user_id.return_value = admin_settings(returned_user_id)
 
-        result = await depends_verify_admin(user=verified_user, session=mock_session)
+        result = await authenticate_admin(user=verified_user, session=mock_session)
 
         assert result.id == returned_user_id
 
@@ -108,7 +108,7 @@ class TestDependsVerifyAdmin:
             verified_user.id, is_super_admin=False
         )
 
-        result = await depends_verify_admin(user=verified_user, session=mock_session)
+        result = await authenticate_admin(user=verified_user, session=mock_session)
 
         assert isinstance(result, VerifiedAdmin)
         assert result.id == verified_user.id
@@ -122,7 +122,7 @@ class TestDependsVerifyAdmin:
 
 
 class TestDependsVerifySuperAdmin:
-    """Tests for the depends_verify_super_admin dependency function."""
+    """Tests for the authenticate_super_admin dependency function."""
 
     @pytest.fixture
     def verified_user(self):
@@ -138,7 +138,7 @@ class TestDependsVerifySuperAdmin:
     def mock_get_admin_user_by_user_id(self):
         """Mock the get_admin_user_by_user_id function."""
         with patch(
-            "auth.dep_verify_admin.get_admin_user_by_user_id",
+            "auth.admin.get_admin_user_by_user_id",
             new=AsyncMock(),
         ) as mock:
             yield mock
@@ -152,7 +152,7 @@ class TestDependsVerifySuperAdmin:
             user_id, is_super_admin=True
         )
 
-        result = await depends_verify_super_admin(
+        result = await authenticate_super_admin(
             user=verified_user, session=mock_session
         )
 
@@ -171,7 +171,7 @@ class TestDependsVerifySuperAdmin:
         )
 
         with pytest.raises(HTTPException) as exc_info:
-            await depends_verify_super_admin(user=verified_user, session=mock_session)
+            await authenticate_super_admin(user=verified_user, session=mock_session)
 
         assert exc_info.value.status_code == status.HTTP_403_FORBIDDEN
         assert f"User {verified_user.id} is not a Super Admin." in str(
@@ -186,7 +186,7 @@ class TestDependsVerifySuperAdmin:
         mock_get_admin_user_by_user_id.side_effect = NoAdminError(error_message)
 
         with pytest.raises(HTTPException) as exc_info:
-            await depends_verify_super_admin(user=verified_user, session=mock_session)
+            await authenticate_super_admin(user=verified_user, session=mock_session)
 
         assert exc_info.value.status_code == status.HTTP_403_FORBIDDEN
         assert str(exc_info.value.detail) == error_message

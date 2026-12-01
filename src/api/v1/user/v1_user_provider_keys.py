@@ -3,10 +3,11 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.dep_verify_user import VerifiedUser, depends_verify_user
+from auth.user import authenticate_user
 from core.logging import get_logger
 from database.providers import UserProviderRegistry, get_all_provider_configurations
 from database.session import get_db_session
+from database.user import UserIdentity
 from database.user_keys import (
     KeyNotFoundError,
     delete_user_key_by_key_id,
@@ -30,7 +31,7 @@ router = APIRouter()
 async def store_user_key(
     payload: UserKeyCreate,
     session: AsyncSession = Depends(get_db_session),
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
 ) -> UserKeyRead:
     p: UserProviderRegistry = await get_all_provider_configurations(
         session=session, user_id=user.id
@@ -64,7 +65,7 @@ async def store_user_key(
 async def delete_user_key(
     key_id: UUID,
     session: AsyncSession = Depends(get_db_session),
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
 ) -> None:
     try:
         await delete_user_key_by_key_id(session=session, key_id=key_id, user_id=user.id)

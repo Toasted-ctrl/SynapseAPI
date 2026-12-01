@@ -3,7 +3,7 @@ from fastapi_cache.decorator import cache
 from httpx import ConnectError, ConnectTimeout
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.dep_verify_user import VerifiedUser, depends_verify_user
+from auth.user import authenticate_user
 from core.cache import cache_key_builder
 from core.model_types import ModelType
 from database.providers import (
@@ -12,6 +12,7 @@ from database.providers import (
     get_all_provider_configurations,
 )
 from database.session import get_db_session
+from database.user import UserIdentity
 from providers.dataclasses import LangChainCon
 from providers.ollama.translategemma import (
     get_translation_translategemma,
@@ -45,7 +46,7 @@ def _is_translategemma(model_name: str) -> bool:
 )
 async def get_translation(
     payload: TranslationCreate,
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ) -> TranslationRead:
     upr: UserProviderRegistry = await get_all_provider_configurations(
@@ -110,7 +111,7 @@ async def get_supported_languages(
     request: Request,
     response: Response,
     model_name: str = "translategemma:latest",
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
 ) -> TranslationLanguagesRead:
     if not _is_translategemma(model_name):
         raise HTTPException(

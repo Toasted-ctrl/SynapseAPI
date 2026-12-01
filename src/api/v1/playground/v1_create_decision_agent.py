@@ -1,10 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.dep_verify_user import VerifiedUser, depends_verify_user
+from auth.user import authenticate_user
 from core.logging import get_logger
 from database.agent import AgentNameTakenError, create_decision_agent_configuration
 from database.session import get_db_session
+from database.user import UserIdentity
 
 from .models import DecisionAgentConfigurationCreate, DecisionAgentConfigurationRead
 
@@ -29,7 +30,7 @@ router = APIRouter()
 async def create_decision_agent(
     payload: DecisionAgentConfigurationCreate,
     session: AsyncSession = Depends(get_db_session),
-    user: VerifiedUser = Depends(depends_verify_user),
+    user: UserIdentity = Depends(authenticate_user),
 ) -> DecisionAgentConfigurationRead:
     try:
         return await create_decision_agent_configuration(
