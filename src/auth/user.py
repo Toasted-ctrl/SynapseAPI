@@ -8,8 +8,8 @@ from database.session import get_db_session
 from database.user import (
     UserIdentity,
     UserNotFoundError,
+    select_user_identity_from_client_id,
     select_user_identity_from_user_id,
-    select_user_identity_from_client_id
 )
 from database.user_sessions import (
     InvalidSessionIdError,
@@ -44,7 +44,7 @@ async def authenticate_user(
                     status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)
                 )
             try:
-                user: UserIdentity = await select_user_identity_from_user_id(
+                user = await select_user_identity_from_user_id(
                     session=session, user_id=user_session.user_id
                 )
             except UserNotFoundError as e:
@@ -55,11 +55,13 @@ async def authenticate_user(
             return user
         case ClientType.USER:
             try:
-                user: UserIdentity = await select_user_identity_from_client_id(
+                user = await select_user_identity_from_client_id(
                     session=session, client_id=client.id
                 )
             except UserNotFoundError as e:
-                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)
+                )
             log.debug(f"Verified User: {user.id}")
             return user
         case _:

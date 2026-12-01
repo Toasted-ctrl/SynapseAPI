@@ -122,7 +122,9 @@ async def select_user_identity_from_client_id(
         ).scalar_one()
     except MultipleResultsFound as e:
         log.error(e)
-        raise UserNotFoundError("Multiple Users with same Client ID found. Please contact your administrator.")
+        raise UserNotFoundError(
+            "Multiple Users with same Client ID found. Please contact your administrator."
+        )
     except NoResultFound:
         raise UserNotFoundError(f"User with Client ID '{client_id}' does not exist")
     return UserIdentity(id=user.id)

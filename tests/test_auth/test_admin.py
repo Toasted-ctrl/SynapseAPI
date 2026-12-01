@@ -11,8 +11,8 @@ from auth.admin import (
     authenticate_admin,
     authenticate_super_admin,
 )
-from auth.user import VerifiedUser
 from database.admin_users import NoAdminError, UserAdminSettings
+from database.user import UserIdentity
 
 pytestmark = pytest.mark.asyncio
 
@@ -27,8 +27,8 @@ class TestDependsVerifyAdmin:
 
     @pytest.fixture
     def verified_user(self):
-        """Create a sample VerifiedUser."""
-        return VerifiedUser(id=uuid.uuid4())
+        """Create a sample UserIdentity."""
+        return UserIdentity(id=uuid.uuid4())
 
     @pytest.fixture
     def mock_session(self):
@@ -126,8 +126,8 @@ class TestDependsVerifySuperAdmin:
 
     @pytest.fixture
     def verified_user(self):
-        """Create a sample VerifiedUser."""
-        return VerifiedUser(id=uuid.uuid4())
+        """Create a sample UserIdentity."""
+        return UserIdentity(id=uuid.uuid4())
 
     @pytest.fixture
     def mock_session(self):

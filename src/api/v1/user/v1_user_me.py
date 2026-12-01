@@ -10,7 +10,7 @@ from database.admin_users import (
 )
 from database.person import PersonDetails, get_person_by_person_id
 from database.session import get_db_session
-from database.user import UserDetails, get_user_by_user_id, UserIdentity
+from database.user import UserDetails, UserIdentity, get_user_by_user_id
 
 from .models import AuthenticatedUserRead
 
