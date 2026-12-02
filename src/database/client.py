@@ -42,8 +42,9 @@ async def get_client_from_client_id(
 
 
 class ClientType(str, Enum):
-    APPLICATION = "Application"
-    USER = "User"
+    WEB_APP = "web_app"
+    USER_CLI = "user_cli"
+    SERVICE_ACCOUNT = "service_account"
 
 
 @dataclass(frozen=True)
@@ -75,7 +76,7 @@ class ClientRecordSelect:
 
 
 @dataclass(frozen=True)
-class ClientIdentitySelect:
+class ClientIdentity:
     id: UUID
     client_type: ClientType
 
@@ -156,15 +157,15 @@ async def insert_client_record(
 
 async def select_client_identity_from_api_key(
     session: AsyncSession, api_key: str
-) -> ClientIdentitySelect:
-    """Returns a ClientIdentitySelect for a valid, active API key.
+) -> ClientIdentity:
+    """Returns a ClientIdentity for a valid, active API key.
 
     Args:
         session: Async SQLAlchemy session
         api_key: The API key to look up
 
     Returns:
-        ClientIdentitySelect with the client's id and type
+        ClientIdentity with the client's id and type
 
     Raises:
         InvalidKeyError: If no active client matches the API key hash
@@ -180,8 +181,8 @@ async def select_client_identity_from_api_key(
     if c is None or not c.is_active:
         log.warning(f"Invalid API key (hash prefix {api_key_hash[:10]}).")
         raise InvalidKeyError("Invalid API key")
-    log.debug(f"Returning ClientIdentitySelect for client ID: '{c.id}'.")
-    return ClientIdentitySelect(
+    log.debug(f"Returning ClientIdentity for client ID: '{c.id}'.")
+    return ClientIdentity(
         id=c.id,
         client_type=ClientType(c.client_type),
     )

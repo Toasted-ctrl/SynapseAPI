@@ -8,6 +8,7 @@ from core.logging import get_logger
 from database.client import (
     ClientRecordAlreadyExistsError,
     ClientRecordInsert,
+    ClientType,
     insert_client_record,
 )
 from database.mcps import MCPNameConflictError, MCPRecord, insert_mcp_record
@@ -166,7 +167,7 @@ async def create_preconfigured_application_clients() -> None:
             client_record = ClientRecordInsert(
                 id=uuid.UUID(client.get("id")),
                 api_key=client.get("api_key"),
-                client_type="Application",
+                client_type=ClientType.WEB_APP.value,
                 require_jwt=client.get("require_jwt"),
                 is_active=True,
                 require_external_id=True,
@@ -178,6 +179,27 @@ async def create_preconfigured_application_clients() -> None:
                 await insert_client_record(session=session, record=client_record)
             except ClientRecordAlreadyExistsError as e:
                 log.info(f"{e}, skipping.")
+
+
+USER_CLIENT_TYPES = (ClientType.USER_CLI, ClientType.SERVICE_ACCOUNT)
+
+
+def _parse_user_client_type(client: dict) -> ClientType:
+    """Returns the ClientType of a preconfigured user client.
+    Defaults to USER_CLI when unset; shuts down on a value that is not a user client type."""
+    raw = client.get("client_type", ClientType.USER_CLI.value)
+    try:
+        client_type = ClientType(raw)
+    except ValueError:
+        client_type = None
+    if client_type not in USER_CLIENT_TYPES:
+        log.error(
+            f"Invalid client_type '{raw}' for user client '{client.get('client_name')}' in "
+            f"'configure_init_clients.json'. Expected one of: "
+            f"{', '.join(t.value for t in USER_CLIENT_TYPES)}. Shutting down ..."
+        )
+        raise SystemExit(1)
+    return client_type
 
 
 # TODO: Rework create_preconfigured_user_clients()
@@ -199,7 +221,9 @@ async def create_preconfigured_user_clients() -> None:
         )
         raise SystemExit(1)
 
-    for client in clients:
+    client_types = [_parse_user_client_type(client) for client in clients]
+
+    for client, client_type in zip(clients, client_types, strict=True):
         async with get_db_session_ctx() as session:
             c_exists = (
                 await session.scalars(
@@ -218,7 +242,7 @@ async def create_preconfigured_user_clients() -> None:
                 nc = ClientsT(
                     id=uuid.UUID(client.get("client_id")),
                     api_key_hash=get_hash_sha256(client.get("api_key")),
-                    client_type="User",
+                    client_type=client_type.value,
                     require_jwt=client.get("require_jwt"),
                     is_active=True,
                     require_external_id=True,

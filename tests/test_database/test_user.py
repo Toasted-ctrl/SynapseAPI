@@ -3,6 +3,7 @@ import uuid
 import pytest
 from db_helpers import make_session, params, row
 
+from database.client import ClientType
 from database.schemas.persons_users import UsersT
 from database.user import User, UserDetails, get_or_store_user, get_user_by_user_id
 
@@ -41,7 +42,7 @@ class TestGetOrStoreUser:
             session=session,
             person_id=uuid.uuid4(),
             api_key_id=uuid.uuid4(),
-            client_type="User",
+            client_type=ClientType.USER_CLI,
         )
 
         assert result == User(id=existing_id)
@@ -56,7 +57,7 @@ class TestGetOrStoreUser:
             session=session,
             person_id=person_id,
             api_key_id=api_key_id,
-            client_type="Application",
+            client_type=ClientType.WEB_APP,
             login_provider="Google",
             external_id="google-sub",
         )
@@ -78,7 +79,7 @@ class TestGetOrStoreUser:
             session=session,
             person_id=person_id,
             api_key_id=api_key_id,
-            client_type="Application",
+            client_type=ClientType.WEB_APP,
             login_provider="Google",
             external_id="google-sub",
         )
@@ -95,7 +96,7 @@ class TestGetOrStoreUser:
                 session=session,
                 person_id=uuid.uuid4(),
                 api_key_id=uuid.uuid4(),
-                client_type="Application",
+                client_type=ClientType.WEB_APP,
             )
 
         session.scalar.assert_not_awaited()

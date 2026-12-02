@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.client import authenticate_client
 from core.logging import get_logger
-from database.client import ClientIdentitySelect, ClientType
+from database.client import ClientIdentity, ClientType
 from database.session import get_db_session
 from database.user import (
     UserIdentity,
@@ -21,15 +21,15 @@ log = get_logger()
 
 
 async def authenticate_user(
-    client: ClientIdentitySelect = Depends(authenticate_client),
+    client: ClientIdentity = Depends(authenticate_client),
     session: AsyncSession = Depends(get_db_session),
     session_id: str | None = Cookie(default=None),
 ) -> UserIdentity:
-    """Resolved a VerifiedClient to a VerifiedUser.
-    Returns VerifiedUser if valid, otherwise raises HTTPException."""
+    """Resolves an authenticated ClientIdentity to a UserIdentity.
+    Returns UserIdentity if valid, otherwise raises HTTPException."""
 
     match client.client_type:
-        case ClientType.APPLICATION:
+        case ClientType.WEB_APP:
             if not session_id:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
@@ -53,7 +53,7 @@ async def authenticate_user(
                 )
             log.debug(f"Verified User: {user.id}")
             return user
-        case ClientType.USER:
+        case ClientType.USER_CLI | ClientType.SERVICE_ACCOUNT:
             try:
                 user = await select_user_identity_from_client_id(
                     session=session, client_id=client.id

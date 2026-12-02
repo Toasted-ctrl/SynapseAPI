@@ -17,7 +17,7 @@
 > One self-hostable API for many LLM providers, with agents, memory, RAG and tools built in.
 
 > [!NOTE]
-> This document was last reviewed on 2026-11-28.
+> This document was last reviewed on 2026-12-02.
 
 SynapseAPI is a lightweight gateway that sits between your apps and the LLM providers you use. Your apps talk to a single, unified API, and SynapseAPI handles the rest: authentication, provider keys, agents, tool use, and retrieval over your own documents. It is designed to run comfortably on low-end, self-hosted hardware.
 
@@ -26,8 +26,11 @@ SynapseAPI is a lightweight gateway that sits between your apps and the LLM prov
 ## Features
 
 **Authentication**
-- Google OAuth2 login with server-side sessions, for frontend apps serving multiple users.
-- API key verification for clients that call the API directly, with no login required.
+
+Every client authenticates with an API key. There are three client types:
+- `web_app`: a frontend app serving many users. Users log in with Google OAuth2 and are identified by a server-side session.
+- `user_cli`: a single person calling the API directly, for example from scripts or a CLI. No login required.
+- `service_account`: an automated integration, such as a scheduler, that acts as its own user. No login required.
 
 **Inference**
 - Chat completion (regular and streaming) through a single API, regardless of provider.
@@ -102,7 +105,7 @@ curl http://localhost:8000/api/v1/status
 ```
 
 ## Usage Example
-Send a prompt to a model. Authentication uses either a session cookie (after Google login) or an `X-API-Key` header:
+Send a prompt to a model. Every request needs an `X-API-Key` header. Clients of type `web_app` also send the session cookie they receive after a Google login:
 
 ```bash
 curl -X POST http://localhost:8000/api/v1/inference/conversation \

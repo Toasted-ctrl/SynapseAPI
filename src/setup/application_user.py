@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
+from database.client import ClientType
 from database.person import Person, get_or_store_person
 from database.user import User, get_or_store_user
 
@@ -38,7 +39,7 @@ async def get_or_create_application_user(
         session=session,
         person_id=person.id,
         api_key_id=client_id,
-        client_type="Application",
+        client_type=ClientType.WEB_APP,
         login_provider=login_provider,
         external_id=external_id,
     )

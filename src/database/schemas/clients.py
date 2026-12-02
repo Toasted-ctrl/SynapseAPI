@@ -21,7 +21,8 @@ class ClientsT(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "client_type IN ('User', 'Application')", name="check_client_type"
+            "client_type IN ('web_app', 'user_cli', 'service_account')",
+            name="check_client_type",
         ),
         UniqueConstraint(
             "blind_index_client_name",

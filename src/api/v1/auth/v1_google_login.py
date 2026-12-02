@@ -11,7 +11,7 @@ from core.config import config
 from core.logging import get_logger
 from database.client import (
     ApplicationClient,
-    ClientIdentitySelect,
+    ClientIdentity,
     InvalidKeyError,
     get_client_from_client_id,
     select_client_identity_from_api_key,
@@ -58,7 +58,7 @@ async def google_login(
     # We'll want to change that and make it more clear in the schema.
 
     try:
-        client: ClientIdentitySelect = await select_client_identity_from_api_key(
+        client: ClientIdentity = await select_client_identity_from_api_key(
             api_key=application_id, session=session
         )
     except InvalidKeyError as e:

@@ -6,6 +6,7 @@ from sqlalchemy.exc import MultipleResultsFound, NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
+from database.client import ClientType
 from database.schemas.persons_users import UsersT
 
 log = get_logger()
@@ -41,14 +42,14 @@ async def get_or_store_user(
     session: AsyncSession,
     person_id: UUID,
     api_key_id: UUID,
-    client_type: str,
+    client_type: ClientType,
     login_provider: str | None = None,
     external_id: str | None = None,
 ) -> User:
 
-    if client_type == "Application" and external_id is None:
+    if client_type is ClientType.WEB_APP and external_id is None:
         raise ValueError(
-            "Unable to fetch or add User, if client_type = 'Application', external_id must not be None"
+            "Unable to fetch or add User, if client_type = 'web_app', external_id must not be None"
         )
 
     stored_user = await session.scalar(

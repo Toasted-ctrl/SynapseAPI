@@ -1,7 +1,7 @@
 # Setup
 
 > [!NOTE]
-> This document was last reviewed on 2026-08-23.
+> This document was last reviewed on 2026-12-02.
 
 This guide covers setting up, building, and deploying SynapseAPI.
 
@@ -99,6 +99,15 @@ CREATE_PRECONFIGURED_CLIENTS = True
 CREATE_PRECONFIGURED_PROVIDERS = True
 CREATE_TABLES = True
 ```
+
+Preconfigured clients are read from `src/init/configure_init_clients.json`. Copy `configure_init_clients_example.json` to that name to get started. Entries under `applications` are created as `web_app` clients. Each entry under `users` sets its own `client_type`:
+
+| `client_type`     | Use for                                                        |
+|-------------------|----------------------------------------------------------------|
+| `user_cli`        | A person calling the API directly (default if omitted)        |
+| `service_account` | An automated integration, such as a scheduler                 |
+
+Initialization stops with an error if a `users` entry has any other `client_type`.
 
 Once your configuration is complete, initialize the database:
 

@@ -1,7 +1,7 @@
 # Security
 
 > [!NOTE]
-> This document was last reviewed on 2026-11-06.
+> This document was last reviewed on 2026-12-02.
 
 ## Authentication
 This API supports authentication via:
@@ -14,7 +14,7 @@ Client API keys for connection to the API are stored as a hash, as well as Sessi
 ## Encryption
 The following fields are encrypted at rest (the encryption key is only known to the API):
 
-### Clients (for Applications or Users)
+### Clients (web apps, user CLIs and service accounts)
 - Client Owner email
 - Client Name
 - Client redirect uri (for login), if enabled

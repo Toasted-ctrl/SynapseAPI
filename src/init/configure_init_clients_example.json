@@ -10,7 +10,7 @@
             "require_external_id": false,
             "require_jwt": false,
             "owner_email": "user email",
-            "client_type": "User",
+            "client_type": "user_cli",
             "client_name": "user client name"
         }
     ],
@@ -21,7 +21,7 @@
             "require_external_id": true,
             "require_jwt": true,
             "owner_email": "application owner email",
-            "client_type": "Application",
+            "client_type": "web_app",
             "client_name": "application name"
         }
     ]
