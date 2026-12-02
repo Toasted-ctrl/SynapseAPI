@@ -74,6 +74,12 @@ class ClientNotFoundError(LookupError):
     pass
 
 
+class DeactivatedClientError(ValueError):
+    """Raised when an API key is related to a deactivated Client."""
+
+    pass
+
+
 async def insert_client_record(
     session: AsyncSession, record: ClientRecordInsert
 ) -> ClientRecordSelect:
@@ -149,20 +155,25 @@ async def select_client_identity_from_api_key(
         ClientIdentity with the client's id and type
 
     Raises:
-        InvalidKeyError: If no active client matches the API key hash
+        InvalidKeyError: If no client matches the API key hash
+        DeactivatedClientError: If the matching client is not active
     """
     api_key_hash = get_hash_sha256(api_key)
-    c = (
-        await session.execute(
-            select(ClientsT).where(
-                ClientsT.api_key_hash == api_key_hash, ClientsT.is_active
+    try:
+        c = (
+            await session.execute(
+                select(ClientsT).where(ClientsT.api_key_hash == api_key_hash)
             )
-        )
-    ).scalar_one_or_none()
-    if c is None or not c.is_active:
+        ).scalar_one()
+        if not c.is_active:
+            log.warning(
+                f"Deactivated Client with API key (hash prefix {api_key_hash[:10]})."
+            )
+            raise DeactivatedClientError("Deactivated Client")
+    except NoResultFound:
         log.warning(f"Invalid API key (hash prefix {api_key_hash[:10]}).")
         raise InvalidKeyError("Invalid API key")
-    log.debug(f"Returning ClientIdentity for client ID: '{c.id}'.")
+    log.debug(f"Returning ClientIdentity for client ID: '{c.id}'")
     return ClientIdentity(
         id=c.id,
         client_type=ClientType(c.client_type),
@@ -173,12 +184,24 @@ async def select_client_identity_from_api_key(
 async def select_client_identity_from_client_id(
     session: AsyncSession, client_id: UUID
 ) -> ClientIdentity:
+    """Returns a ClientIdentity for a given client ID.
+
+    Args:
+        session: Async SQLAlchemy session
+        client_id: The UUID of the client to look up
+
+    Returns:
+        ClientIdentity with the client's id, type, and encrypted redirect URI
+
+    Raises:
+        ClientNotFoundError: If no client matches the given ID
+    """
     try:
         c = (
             await session.execute(select(ClientsT).where(ClientsT.id == client_id))
         ).scalar_one()
-    except NoResultFound as e:
-        log.error(e)
+    except NoResultFound:
+        log.error(f"No Client found with ID '{client_id}'.")
         raise ClientNotFoundError(f"No Client found with ID {client_id}")
     return ClientIdentity(
         id=c.id,

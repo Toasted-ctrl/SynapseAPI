@@ -8,6 +8,7 @@ from database.client import (
     ClientIdentity,
     ClientNotFoundError,
     ClientType,
+    DeactivatedClientError,
     InvalidKeyError,
     select_client_identity_from_api_key,
     select_client_identity_from_client_id,
@@ -76,9 +77,7 @@ class TestSelectClientIdentityFromApiKey:
             encrypted_redirect_uri="enc:https://app",
         )
         mock_hash.assert_called_once_with("test_key")
-        stmt = session.execute.await_args.args[0]
         assert params(session.execute.await_args) == ["hashed_key_123"]
-        assert "clients.is_active" in str(stmt)
 
     @patch("database.client.get_hash_sha256")
     @pytest.mark.parametrize("client_type", list(ClientType))
@@ -113,7 +112,7 @@ class TestSelectClientIdentityFromApiKey:
             )
 
     @patch("database.client.get_hash_sha256")
-    async def test_raises_invalid_key_error_when_inactive(self, mock_hash):
+    async def test_raises_deactivated_client_error_when_inactive(self, mock_hash):
         mock_hash.return_value = "hashed_key_123"
         session = make_session(
             execute=[
@@ -126,7 +125,7 @@ class TestSelectClientIdentityFromApiKey:
             ]
         )
 
-        with pytest.raises(InvalidKeyError, match="Invalid API key"):
+        with pytest.raises(DeactivatedClientError, match="Deactivated Client"):
             await select_client_identity_from_api_key(
                 session=session, api_key="test_key"
             )

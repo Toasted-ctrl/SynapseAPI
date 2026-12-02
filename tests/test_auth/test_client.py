@@ -6,7 +6,12 @@ from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.client import authenticate_client
-from database.client import ClientIdentity, ClientType, InvalidKeyError
+from database.client import (
+    ClientIdentity,
+    ClientType,
+    DeactivatedClientError,
+    InvalidKeyError,
+)
 
 pytestmark = pytest.mark.asyncio
 
@@ -74,6 +79,27 @@ class TestAuthenticateClient:
 
         assert exc_info.value.status_code == status.HTTP_401_UNAUTHORIZED
         assert str(exc_info.value.detail) == "Invalid API key"
+        mock_select_client_identity_from_api_key.assert_awaited_once_with(
+            session=mock_session, api_key=api_key
+        )
+
+    async def test_raises_401_when_client_deactivated(
+        self, mock_session, mock_select_client_identity_from_api_key
+    ):
+        """Test that HTTPException 401 is raised for a deactivated Client."""
+        api_key = "deactivated-api-key"
+        mock_select_client_identity_from_api_key.side_effect = DeactivatedClientError(
+            "Deactivated Client"
+        )
+
+        with pytest.raises(HTTPException) as exc_info:
+            await authenticate_client(api_key=api_key, session=mock_session)
+
+        assert exc_info.value.status_code == status.HTTP_401_UNAUTHORIZED
+        assert (
+            str(exc_info.value.detail)
+            == "Deactivated Client, please contact your administrator"
+        )
         mock_select_client_identity_from_api_key.assert_awaited_once_with(
             session=mock_session, api_key=api_key
         )

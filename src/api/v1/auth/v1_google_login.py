@@ -12,6 +12,7 @@ from core.logging import get_logger
 from database.client import (
     ClientIdentity,
     ClientType,
+    DeactivatedClientError,
     InvalidKeyError,
     select_client_identity_from_api_key,
     select_client_identity_from_client_id,
@@ -63,6 +64,11 @@ async def google_login(
         )
     except InvalidKeyError as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+    except DeactivatedClientError as e:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"{e}, please contact your administrator",
+        )
 
     if client.client_type is not ClientType.WEB_APP:
         log.warning(

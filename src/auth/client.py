@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.logging import get_logger
 from database.client import (
     ClientIdentity,
+    DeactivatedClientError,
     InvalidKeyError,
     select_client_identity_from_api_key,
 )
@@ -32,5 +33,12 @@ async def authenticate_client(
             session=session, api_key=api_key
         )
     except InvalidKeyError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail=f"{str(e)}"
+        )
+    except DeactivatedClientError as e:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"{str(e)}, please contact your administrator",
+        )
     return c
