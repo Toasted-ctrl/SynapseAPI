@@ -5,36 +5,48 @@ import pytest
 from db_helpers import make_session, params, row
 
 from database.client import (
-    ApplicationClient,
     ClientIdentity,
+    ClientNotFoundError,
     ClientType,
     InvalidKeyError,
-    get_client_from_client_id,
     select_client_identity_from_api_key,
+    select_client_identity_from_client_id,
 )
 
 pytestmark = pytest.mark.asyncio
 
 
-class TestGetClientFromClientId:
-    async def test_returns_application_client(self):
+class TestSelectClientIdentityFromClientId:
+    async def test_returns_client_identity(self):
         client_id = uuid.uuid4()
         session = make_session(
-            execute=[row(id=client_id, encrypted_redirect_uri="enc:https://app")]
+            execute=[
+                row(
+                    id=client_id,
+                    client_type="web_app",
+                    encrypted_redirect_uri="enc:https://app",
+                )
+            ]
         )
 
-        result = await get_client_from_client_id(session=session, client_id=client_id)
+        result = await select_client_identity_from_client_id(
+            session=session, client_id=client_id
+        )
 
-        assert result == ApplicationClient(
-            id=client_id, encrypted_redirect_uri="enc:https://app"
+        assert result == ClientIdentity(
+            id=client_id,
+            client_type=ClientType.WEB_APP,
+            encrypted_redirect_uri="enc:https://app",
         )
         assert params(session.execute.await_args) == [client_id]
 
-    async def test_raises_lookup_error_when_not_found(self):
+    async def test_raises_client_not_found_when_missing(self):
         session = make_session(execute=[None])
 
-        with pytest.raises(LookupError, match="Invalid Client ID"):
-            await get_client_from_client_id(session=session, client_id=uuid.uuid4())
+        with pytest.raises(ClientNotFoundError, match="No Client found"):
+            await select_client_identity_from_client_id(
+                session=session, client_id=uuid.uuid4()
+            )
 
 
 class TestSelectClientIdentityFromApiKey:
@@ -49,6 +61,7 @@ class TestSelectClientIdentityFromApiKey:
                     api_key_hash="hashed_key_123",
                     client_type="web_app",
                     is_active=True,
+                    encrypted_redirect_uri="enc:https://app",
                 )
             ]
         )
@@ -57,7 +70,11 @@ class TestSelectClientIdentityFromApiKey:
             session=session, api_key="test_key"
         )
 
-        assert result == ClientIdentity(id=client_id, client_type=ClientType.WEB_APP)
+        assert result == ClientIdentity(
+            id=client_id,
+            client_type=ClientType.WEB_APP,
+            encrypted_redirect_uri="enc:https://app",
+        )
         mock_hash.assert_called_once_with("test_key")
         stmt = session.execute.await_args.args[0]
         assert params(session.execute.await_args) == ["hashed_key_123"]
@@ -74,6 +91,7 @@ class TestSelectClientIdentityFromApiKey:
                     api_key_hash="hashed_key_123",
                     client_type=client_type.value,
                     is_active=True,
+                    encrypted_redirect_uri=None,
                 )
             ]
         )

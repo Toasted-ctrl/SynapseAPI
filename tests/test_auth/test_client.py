@@ -35,7 +35,11 @@ class TestAuthenticateClient:
     ):
         """Test that a ClientIdentity is returned for a valid API key."""
         api_key = "valid-api-key"
-        client = ClientIdentity(id=uuid.uuid4(), client_type=ClientType.USER_CLI)
+        client = ClientIdentity(
+            id=uuid.uuid4(),
+            client_type=ClientType.USER_CLI,
+            encrypted_redirect_uri=None,
+        )
         mock_select_client_identity_from_api_key.return_value = client
 
         result = await authenticate_client(api_key=api_key, session=mock_session)

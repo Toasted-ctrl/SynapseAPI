@@ -4,6 +4,7 @@ from enum import Enum
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
@@ -12,33 +13,6 @@ from security.encryption import encrypt
 from security.hash import get_hash_sha256
 
 log = get_logger()
-
-
-@dataclass(frozen=True)
-class ApplicationClient:
-    id: UUID
-    encrypted_redirect_uri: str
-
-
-async def get_client_from_client_id(
-    session: AsyncSession, client_id: UUID
-) -> ApplicationClient:
-    """Returns an ApplicationClient object based on a provided client_id.
-    Raises LookupError if no Client is found."""
-
-    client = (
-        await session.execute(select(ClientsT).where(ClientsT.id == client_id))
-    ).scalar_one_or_none()
-
-    if not client:
-        log.warning(f"Invalid Client ID: {client_id}")
-        raise LookupError(f"Invalid Client ID: {client_id}")
-
-    log.debug(f"Returning ApplicationClient object for Client ID: '{client_id}' ...")
-
-    return ApplicationClient(
-        id=client.id, encrypted_redirect_uri=client.encrypted_redirect_uri
-    )
 
 
 class ClientType(str, Enum):
@@ -79,6 +53,7 @@ class ClientRecordSelect:
 class ClientIdentity:
     id: UUID
     client_type: ClientType
+    encrypted_redirect_uri: str | None
 
 
 class ClientRecordAlreadyExistsError(ValueError):
@@ -89,6 +64,12 @@ class ClientRecordAlreadyExistsError(ValueError):
 
 class InvalidKeyError(LookupError):
     """Raised when an API key does not match any active client record."""
+
+    pass
+
+
+class ClientNotFoundError(LookupError):
+    """Raised when a Client cannot be found."""
 
     pass
 
@@ -185,4 +166,22 @@ async def select_client_identity_from_api_key(
     return ClientIdentity(
         id=c.id,
         client_type=ClientType(c.client_type),
+        encrypted_redirect_uri=c.encrypted_redirect_uri,
+    )
+
+
+async def select_client_identity_from_client_id(
+    session: AsyncSession, client_id: UUID
+) -> ClientIdentity:
+    try:
+        c = (
+            await session.execute(select(ClientsT).where(ClientsT.id == client_id))
+        ).scalar_one()
+    except NoResultFound as e:
+        log.error(e)
+        raise ClientNotFoundError(f"No Client found with ID {client_id}")
+    return ClientIdentity(
+        id=c.id,
+        client_type=ClientType(c.client_type),
+        encrypted_redirect_uri=c.encrypted_redirect_uri,
     )

@@ -10,11 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.config import config
 from core.logging import get_logger
 from database.client import (
-    ApplicationClient,
     ClientIdentity,
+    ClientType,
     InvalidKeyError,
-    get_client_from_client_id,
     select_client_identity_from_api_key,
+    select_client_identity_from_client_id,
 )
 from database.session import get_db_session
 from database.user_sessions import post_session
@@ -63,6 +63,16 @@ async def google_login(
         )
     except InvalidKeyError as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    if client.client_type is not ClientType.WEB_APP:
+        log.warning(
+            f"Rejected Google login for Client '{client.id}' "
+            f"with client_type '{client.client_type.value}'."
+        )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Google login is only available for web app clients",
+        )
 
     state_data = json.dumps({"client_id": str(client.id)})
     state = base64.urlsafe_b64encode(state_data.encode()).decode()
@@ -130,12 +140,30 @@ async def google_callback(
         )
 
     try:
-        client: ApplicationClient = await get_client_from_client_id(
+        client: ClientIdentity = await select_client_identity_from_client_id(
             session=session, client_id=uuid.UUID(raw_client_id)
         )
     except LookupError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Client ID"
+        )
+
+    if client.client_type is not ClientType.WEB_APP:
+        log.warning(
+            f"Rejected Google callback for Client '{client.id}' "
+            f"with client_type '{client.client_type.value}'."
+        )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Google login is only available for web app clients",
+        )
+
+    encrypted_redirect_uri = client.encrypted_redirect_uri
+    if encrypted_redirect_uri is None:
+        log.error(f"Web app Client '{client.id}' has no redirect URI configured.")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unexpected error. Please contact your administrator.",
         )
 
     g_jwt: ExchangedGoogleCode = await exchange_google_code(code=code)
@@ -151,7 +179,7 @@ async def google_callback(
     )
 
     response = RedirectResponse(
-        url=decrypt(client.encrypted_redirect_uri), status_code=status.HTTP_302_FOUND
+        url=decrypt(encrypted_redirect_uri), status_code=status.HTTP_302_FOUND
     )
 
     session_id = await post_session(session=session, user_id=s_user.user_id)
