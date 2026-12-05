@@ -5,7 +5,7 @@ from api.v1.playground.models import AgentType
 from auth.user import authenticate_user
 from core.logging import get_logger
 from database.agent import list_agents_owned_by_user
-from database.agent_sharing import list_agents_shared_with_user
+from database.agent_sharing import select_agents_shared_with_user
 from database.session import get_db_session
 from database.user import UserIdentity
 
@@ -44,7 +44,7 @@ async def get_agents(
             session=session, user_id=user.id, agent_type=agent_type
         )
         if access_type == "All":
-            agents += await list_agents_shared_with_user(
+            agents += await select_agents_shared_with_user(
                 session=session, user_id=user.id, agent_type=agent_type
             )
         return AgentListRead(agents=agents)

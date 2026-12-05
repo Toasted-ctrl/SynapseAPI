@@ -1,7 +1,7 @@
 import json
-import uuid
 from dataclasses import dataclass
 from typing import Any
+from uuid import UUID
 
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -19,8 +19,8 @@ from core.logging import get_logger
 from database.mcps import get_mcp_by_id
 from security.encryption import decrypt, encrypt
 
-from .schemas.agent_config import AgentConfigT
-from .schemas.agent_sharing import AgentSharingT
+from .schemas.agent_configurations import AgentConfigurationSchema
+from .schemas.agent_sharing import AgentSharingSchema
 
 log = get_logger()
 
@@ -84,7 +84,9 @@ def _decrypt_description(encrypted_description: str | None) -> str | None:
     return decrypt(encrypted_description) if encrypted_description else None
 
 
-def _row_fields(agent: AgentConfigT, current_version: int) -> dict[str, Any]:
+def _row_fields(
+    agent: AgentConfigurationSchema, current_version: int
+) -> dict[str, Any]:
     """The decrypted settings and column fields of an AgentConfigT row."""
     return {
         **_upgrade_settings(agent.settings, current_version),
@@ -95,7 +97,7 @@ def _row_fields(agent: AgentConfigT, current_version: int) -> dict[str, Any]:
 
 
 def _to_configuration(
-    agent: AgentConfigT, is_encrypted: bool = False
+    agent: AgentConfigurationSchema, is_encrypted: bool = False
 ) -> AgentConfigurationRead:
     """Converts an AgentConfigT row to an AgentConfigurationRead, with optional encryption flag."""
     return AgentConfigurationRead.model_validate(
@@ -106,7 +108,9 @@ def _to_configuration(
     )
 
 
-def _to_decision_configuration(agent: AgentConfigT) -> DecisionAgentConfigurationRead:
+def _to_decision_configuration(
+    agent: AgentConfigurationSchema,
+) -> DecisionAgentConfigurationRead:
     """Converts an AgentConfigT row to a DecisionAgentConfigurationRead."""
     return DecisionAgentConfigurationRead.model_validate(
         _row_fields(agent, DECISION_SETTINGS_VERSION)
@@ -137,16 +141,16 @@ async def _flush_or_name_taken(session: AsyncSession, name: str) -> None:
 
 async def _get_agent_row(
     session: AsyncSession,
-    user_id: uuid.UUID,
-    agent_id: uuid.UUID,
+    user_id: UUID,
+    agent_id: UUID,
     agent_type: AgentType,
-) -> AgentConfigT:
+) -> AgentConfigurationSchema:
     agent = (
         await session.execute(
-            select(AgentConfigT).where(
-                AgentConfigT.id == agent_id,
-                AgentConfigT.owner_user_id == user_id,
-                AgentConfigT.agent_type == agent_type,
+            select(AgentConfigurationSchema).where(
+                AgentConfigurationSchema.id == agent_id,
+                AgentConfigurationSchema.owner_user_id == user_id,
+                AgentConfigurationSchema.agent_type == agent_type,
             )
         )
     ).scalar_one_or_none()
@@ -160,18 +164,21 @@ async def _get_agent_row(
 
 async def _get_agent_row_shared_with_user(
     session: AsyncSession,
-    user_id: uuid.UUID,
-    agent_id: uuid.UUID,
+    user_id: UUID,
+    agent_id: UUID,
     agent_type: AgentType,
-) -> AgentConfigT:
+) -> AgentConfigurationSchema:
     agent = (
         await session.execute(
-            select(AgentConfigT)
-            .join(AgentSharingT, AgentSharingT.agent_id == AgentConfigT.id)
+            select(AgentConfigurationSchema)
+            .join(
+                AgentSharingSchema,
+                AgentSharingSchema.agent_id == AgentConfigurationSchema.id,
+            )
             .where(
-                AgentConfigT.id == agent_id,
-                AgentConfigT.agent_type == agent_type,
-                AgentSharingT.user_id == user_id,
+                AgentConfigurationSchema.id == agent_id,
+                AgentConfigurationSchema.agent_type == agent_type,
+                AgentSharingSchema.user_id == user_id,
             )
         )
     ).scalar_one_or_none()
@@ -184,12 +191,13 @@ async def _get_agent_row_shared_with_user(
 
 
 async def _ensure_name_available(
-    session: AsyncSession, user_id: uuid.UUID, name: str
+    session: AsyncSession, user_id: UUID, name: str
 ) -> None:
     existing = (
         await session.execute(
-            select(AgentConfigT.id).where(
-                AgentConfigT.owner_user_id == user_id, AgentConfigT.name == name
+            select(AgentConfigurationSchema.id).where(
+                AgentConfigurationSchema.owner_user_id == user_id,
+                AgentConfigurationSchema.name == name,
             )
         )
     ).scalar_one_or_none()
@@ -199,13 +207,13 @@ async def _ensure_name_available(
 
 async def _create_agent_row(
     session: AsyncSession,
-    user_id: uuid.UUID,
+    user_id: UUID,
     agent_type: AgentType,
     name: str,
     description: str | None,
     settings: dict[str, Any],
-) -> AgentConfigT:
-    agent = AgentConfigT(
+) -> AgentConfigurationSchema:
+    agent = AgentConfigurationSchema(
         owner_user_id=user_id,
         name=name,
         description=_encrypt_description(description),
@@ -219,7 +227,7 @@ async def _create_agent_row(
 
 
 async def _rename_agent_row(
-    session: AsyncSession, user_id: uuid.UUID, agent: AgentConfigT, name: str
+    session: AsyncSession, user_id: UUID, agent: AgentConfigurationSchema, name: str
 ) -> None:
     if name != agent.name:
         await _ensure_name_available(session=session, user_id=user_id, name=name)
@@ -228,7 +236,7 @@ async def _rename_agent_row(
 
 async def _update_agent_row(
     session: AsyncSession,
-    agent: AgentConfigT,
+    agent: AgentConfigurationSchema,
     description: str | None,
     settings: dict[str, Any],
 ) -> None:
@@ -239,7 +247,7 @@ async def _update_agent_row(
 
 
 async def create_agent_configuration(
-    session: AsyncSession, user_id: uuid.UUID, config: AgentConfigurationCreate
+    session: AsyncSession, user_id: UUID, config: AgentConfigurationCreate
 ) -> AgentConfigurationRead:
     """Stores a new Conversational agent configuration for the user."""
     await _ensure_name_available(session=session, user_id=user_id, name=config.name)
@@ -257,7 +265,7 @@ async def create_agent_configuration(
 
 
 async def get_agent_configuration(
-    session: AsyncSession, user_id: uuid.UUID, agent_id: uuid.UUID
+    session: AsyncSession, user_id: UUID, agent_id: UUID
 ) -> AgentConfigurationRead:
     """Fetches a Conversational agent configuration owned by or shared with the user."""
     try:
@@ -281,8 +289,8 @@ async def get_agent_configuration(
 
 async def update_agent_configuration(
     session: AsyncSession,
-    user_id: uuid.UUID,
-    agent_id: uuid.UUID,
+    user_id: UUID,
+    agent_id: UUID,
     config: AgentConfigurationCreate,
 ) -> AgentConfigurationRead:
     """Replaces a Conversational agent's configuration, including its name."""
@@ -307,7 +315,7 @@ async def update_agent_configuration(
 
 
 async def create_decision_agent_configuration(
-    session: AsyncSession, user_id: uuid.UUID, config: DecisionAgentConfigurationCreate
+    session: AsyncSession, user_id: UUID, config: DecisionAgentConfigurationCreate
 ) -> DecisionAgentConfigurationRead:
     """Stores a new Decision agent configuration for the user."""
     await _ensure_name_available(session=session, user_id=user_id, name=config.name)
@@ -323,7 +331,7 @@ async def create_decision_agent_configuration(
 
 
 async def get_decision_agent_configuration(
-    session: AsyncSession, user_id: uuid.UUID, agent_id: uuid.UUID
+    session: AsyncSession, user_id: UUID, agent_id: UUID
 ) -> DecisionAgentConfigurationRead:
     """Fetches a Decision agent configuration owned by or shared with the user."""
     try:
@@ -345,8 +353,8 @@ async def get_decision_agent_configuration(
 
 async def update_decision_agent_configuration(
     session: AsyncSession,
-    user_id: uuid.UUID,
-    agent_id: uuid.UUID,
+    user_id: UUID,
+    agent_id: UUID,
     config: DecisionAgentConfigurationCreate,
 ) -> DecisionAgentConfigurationRead:
     """Replaces a Decision agent's configuration, including its name."""
@@ -370,22 +378,22 @@ async def update_decision_agent_configuration(
 
 @dataclass(frozen=True)
 class AgentConfigurationLimited:
-    id: uuid.UUID
+    id: UUID
     name: str
 
 
 async def list_agents_owned_by_user(
-    session: AsyncSession, user_id: uuid.UUID, agent_type: AgentType
+    session: AsyncSession, user_id: UUID, agent_type: AgentType
 ) -> list[AgentConfigurationLimited]:
     """Returns all agents of the given type owned by the user (id and name)."""
     agents = (
         await session.execute(
-            select(AgentConfigT.id, AgentConfigT.name)
+            select(AgentConfigurationSchema.id, AgentConfigurationSchema.name)
             .where(
-                AgentConfigT.owner_user_id == user_id,
-                AgentConfigT.agent_type == agent_type,
+                AgentConfigurationSchema.owner_user_id == user_id,
+                AgentConfigurationSchema.agent_type == agent_type,
             )
-            .order_by(AgentConfigT.name)
+            .order_by(AgentConfigurationSchema.name)
         )
     ).all()
     log.debug(f"Found {len(agents)} '{agent_type}' agents for user '{user_id}'")
@@ -394,8 +402,8 @@ async def list_agents_owned_by_user(
 
 async def delete_agent_configuration(
     session: AsyncSession,
-    user_id: uuid.UUID,
-    agent_id: uuid.UUID,
+    user_id: UUID,
+    agent_id: UUID,
     agent_type: AgentType,
 ) -> None:
     """Deletes an agent configuration of the given type owned by the user."""

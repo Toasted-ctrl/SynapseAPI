@@ -10,8 +10,8 @@ from database.agent_sharing import (
     AgentOwnedByUserError,
     UserNotFoundError,
     delete_shared_agent_from_user,
-    get_shared_users_by_agent_id,
-    share_agent_with_user_id,
+    insert_share_agent_with_user_id,
+    select_users_agent_access_by_agent_id,
 )
 from database.session import get_db_session
 from database.user import UserIdentity
@@ -36,7 +36,7 @@ async def get_agent_shared_users(
     session: AsyncSession = Depends(get_db_session),
 ) -> UserAgentAccessRead:
     try:
-        users = await get_shared_users_by_agent_id(
+        users = await select_users_agent_access_by_agent_id(
             owner_user_id=user.id, agent_id=agent_id, session=session
         )
         return UserAgentAccessRead(users=users)
@@ -62,7 +62,7 @@ async def share_agent(
     session: AsyncSession = Depends(get_db_session),
 ) -> GrantAgentAccessRead:
     try:
-        returned_agent_id = await share_agent_with_user_id(
+        returned_agent_id = await insert_share_agent_with_user_id(
             owner_user_id=user.id,
             agent_id=agent_id,
             share_with_user_id=share_with_user_id,

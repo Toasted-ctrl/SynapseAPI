@@ -4,8 +4,8 @@
 # TODO: Rework every "<SchemaName>T" to be "<SchemaName>Schema".
 
 from .administrators import AdministratorSchema
-from .agent_config import AgentConfigT
-from .agent_sharing import AgentSharingT
+from .agent_configurations import AgentConfigurationSchema
+from .agent_sharing import AgentSharingSchema
 from .base import Base
 from .clients import ClientsT
 from .documents_user import DocumentsUsersT
@@ -23,21 +23,21 @@ from .vector_store_collections import VectorStoreCollectionT
 
 __all__ = [
     "AdministratorSchema",
-    "AgentConfigT",
-    "AgentSharingT",
+    "AgentConfigurationSchema",
+    "AgentSharingSchema",
     "Base",
-    "ClientsT",
-    "DocumentsUsersT",
-    "MCPsT",
-    "MessageThreadsT",
-    "ModelSamplingT",
-    "ModelsT",
-    "PersonsT",
-    "ProvidersT",
-    "SessionsT",
-    "UserKeysT",
-    "UserSkillsT",
-    "VectorStoreSettingsT",
-    "VectorStoreCollectionT",
-    "UsersT",
+    "ClientsT",  # TODO: Requires rework
+    "DocumentsUsersT",  # TODO: Requires rework
+    "MCPsT",  # TODO: Requires rework
+    "MessageThreadsT",  # TODO: Requires rework
+    "ModelSamplingT",  # TODO: Requires rework
+    "ModelsT",  # TODO: Requires rework
+    "PersonsT",  # TODO: Requires rework
+    "ProvidersT",  # TODO: Requires rework
+    "SessionsT",  # TODO: Requires rework
+    "UserKeysT",  # TODO: Requires rework
+    "UserSkillsT",  # TODO: Requires rework
+    "VectorStoreSettingsT",  # TODO: Requires rework
+    "VectorStoreCollectionT",  # TODO: Requires rework
+    "UsersT",  # TODO: Requires rework
 ]
