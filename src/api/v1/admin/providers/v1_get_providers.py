@@ -3,7 +3,7 @@ from dataclasses import asdict
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.admin import authenticate_admin
+from auth.admin import authorize_admin
 from database.providers import NoProvidersFoundError, get_all_provider_records
 from database.session import get_db_session
 
@@ -20,7 +20,7 @@ router = APIRouter()
     responses={
         status.HTTP_404_NOT_FOUND: {"description": "No providers found."},
     },
-    dependencies=[Depends(authenticate_admin)],
+    dependencies=[Depends(authorize_admin)],
 )
 async def admin_get_providers(
     session: AsyncSession = Depends(get_db_session),

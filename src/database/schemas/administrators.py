@@ -1,14 +1,14 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import UUID, Boolean, DateTime, ForeignKey, func
+from sqlalchemy import UUID, Boolean, DateTime, ForeignKey, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
-from database.schemas.base import Base
+from .base import Base
 
 
-class AdminT(Base):
-    __tablename__ = "admin_users"
+class AdministratorSchema(Base):
+    __tablename__ = "administrators"
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID,
@@ -18,11 +18,15 @@ class AdminT(Base):
 
     is_super_admin: Mapped[bool] = mapped_column(Boolean, nullable=False)
 
-    created_date: Mapped[datetime] = mapped_column(
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=False), nullable=False, server_default=func.now()
     )
 
-    updated_date: Mapped[datetime] = mapped_column(
+    created_by: Mapped[str] = mapped_column(
+        String(100), nullable=False, server_default="'NOT SET'"
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=False),
         nullable=False,
         server_default=func.now(),

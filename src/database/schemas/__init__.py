@@ -1,6 +1,9 @@
 # Import every model so it registers on Base.metadata.
 # Any import of database.schemas.* (e.g. Base in create_tables) runs this first.
-from .admin_users import AdminT
+
+# TODO: Rework every "<SchemaName>T" to be "<SchemaName>Schema".
+
+from .administrators import AdministratorSchema
 from .agent_config import AgentConfigT
 from .agent_sharing import AgentSharingT
 from .base import Base
@@ -19,7 +22,7 @@ from .vector_store import VectorStoreSettingsT
 from .vector_store_collections import VectorStoreCollectionT
 
 __all__ = [
-    "AdminT",
+    "AdministratorSchema",
     "AgentConfigT",
     "AgentSharingT",
     "Base",

@@ -51,7 +51,7 @@ async def authenticate_user(
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)
                 )
-            log.debug(f"Verified User: {user.id}")
+            log.debug(f"Returning User with ID {user.id}.")
             return user
         case ClientType.USER_CLI | ClientType.SERVICE_ACCOUNT:
             try:
@@ -62,7 +62,7 @@ async def authenticate_user(
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)
                 )
-            log.debug(f"Verified User: {user.id}")
+            log.debug(f"Returning User with ID {user.id}.")
             return user
         case _:
             log.error(f"Invalid client_type: {client.client_type}")

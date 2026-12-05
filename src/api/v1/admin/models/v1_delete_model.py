@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.admin import authenticate_admin
+from auth.admin import authorize_admin
 from core.model_types import model_config
 from database.models import ModelNotFoundError, delete_model_by_name
 from database.session import get_db_session
@@ -15,7 +15,7 @@ router = APIRouter()
     description="Deletes a model. Requires Admin permissions.",
     status_code=status.HTTP_204_NO_CONTENT,
     responses={status.HTTP_404_NOT_FOUND: {"description": "Model does not exist."}},
-    dependencies=[Depends(authenticate_admin)],
+    dependencies=[Depends(authorize_admin)],
 )
 async def admin_delete_model(
     model_name: str = Query(min_length=1, max_length=255),

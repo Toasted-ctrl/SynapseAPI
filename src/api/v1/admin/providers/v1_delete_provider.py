@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.admin import authenticate_admin
+from auth.admin import authorize_admin
 from database.providers import ProviderNotFoundError, delete_provider_record_by_id
 from database.session import get_db_session
 
@@ -18,7 +18,7 @@ router = APIRouter()
     responses={
         status.HTTP_404_NOT_FOUND: {"description": "Provider does not exist."},
     },
-    dependencies=[Depends(authenticate_admin)],
+    dependencies=[Depends(authorize_admin)],
 )
 async def admin_delete_provider(
     id: UUID = Query(description="The UUID of the provider to delete."),

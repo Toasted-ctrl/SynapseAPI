@@ -3,10 +3,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.user import authenticate_user
 from core.logging import get_logger
-from database.admin_users import (
+from database.administrators import (
     NoAdminError,
-    UserAdminSettings,
-    get_admin_user_by_user_id,
+    UserAdminRecord,
+    select_user_admin_record_by_user_id,
 )
 from database.person import PersonDetails, get_person_by_person_id
 from database.session import get_db_session
@@ -45,9 +45,9 @@ async def me(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Person not found"
         )
 
-    a: UserAdminSettings | None = None
+    a: UserAdminRecord | None = None
     try:
-        a = await get_admin_user_by_user_id(user_id=user.id, session=session)
+        a = await select_user_admin_record_by_user_id(user_id=user.id, session=session)
     except NoAdminError as e:
         log.debug(str(e))
 
