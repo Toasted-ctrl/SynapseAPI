@@ -1,28 +1,33 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.admin import authorize_admin
 from core.model_types import model_config
-from database.models import ModelNotFoundError, delete_model_by_name
+from database.models import ProviderModelNotFoundError, delete_provider_model
 from database.session import get_db_session
 
 router = APIRouter()
 
 
 @router.delete(
-    "/admin/models",
+    "/admin/models/{id}",
     tags=["Admin / Models"],
-    description="Deletes a model. Requires Admin permissions.",
+    description="Remove a model from a Provider. To keep the record but block its use, "
+    "set 'is_active' to false instead. Requires Admin permissions.",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses={status.HTTP_404_NOT_FOUND: {"description": "Model does not exist."}},
+    responses={
+        status.HTTP_404_NOT_FOUND: {"description": "Provider model does not exist."}
+    },
     dependencies=[Depends(authorize_admin)],
 )
 async def admin_delete_model(
-    model_name: str = Query(min_length=1, max_length=255),
+    id: UUID,
     session: AsyncSession = Depends(get_db_session),
 ) -> None:
     try:
-        deleted = await delete_model_by_name(session=session, model_name=model_name)
-    except ModelNotFoundError as e:
+        deleted = await delete_provider_model(session=session, id=id)
+    except ProviderModelNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
-    model_config.invalidate(deleted.expertise)
+    model_config.invalidate(deleted.provider_name)

@@ -1,11 +1,28 @@
 from datetime import datetime
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class AvailableModelRead(BaseModel):
+    model_id: Annotated[
+        str,
+        Field(
+            description="ID of the Model, as used in inference requests (e.g. 'claude-opus-5-5')."
+        ),
+    ]
+    name: Annotated[
+        str,
+        Field(description="Human friendly name of the Model (e.g. 'Claude Opus 5.5')."),
+    ]
 
 
 class ProviderModelsRead(BaseModel):
-    providers: dict[str, dict[str, list[str]]]
+    providers: Annotated[
+        dict[str, dict[str, list[AvailableModelRead]]],
+        Field(description="Available Models per Provider name, divided by expertise."),
+    ]
 
 
 class ModelSamplingParameters(BaseModel):

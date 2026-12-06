@@ -1,122 +1,262 @@
+import uuid
+from datetime import datetime
+from unittest.mock import AsyncMock, MagicMock
+
 import pytest
 from db_helpers import make_session, params, row
 
 from database.models import (
-    ModelAlreadyExistsError,
-    ModelNotFoundError,
-    ModelWithExpertise,
-    delete_model_by_name,
-    get_models_by_expertise,
-    insert_model_with_expertise,
+    ProviderModelExistsError,
+    ProviderModelNotFoundError,
+    ProviderModelRecord,
+    delete_provider_model,
+    insert_provider_model,
+    select_active_models_for_provider,
+    select_provider_models,
+    update_provider_model,
 )
+from database.providers import ProviderNotFoundError
+from database.schemas.models import ProviderModelSchema
 
 pytestmark = pytest.mark.asyncio
 
+PROVIDER_ID = uuid.uuid4()
 
-class TestGetModelsByExpertise:
-    async def test_returns_model_names(self):
-        session = make_session(scalars=[[row(name="llama3"), row(name="gpt-5")]])
 
-        result = await get_models_by_expertise(
-            session=session, expertise="chat_completion"
+def _model_row(model_id="claude-opus-5-5", is_active=True, **kwargs):
+    defaults = dict(
+        id=uuid.uuid4(),
+        provider_id=PROVIDER_ID,
+        expertise="chat_completion",
+        model_id=model_id,
+        name="Claude Opus 5.5",
+        is_active=is_active,
+        created_at=datetime(2026, 12, 1),
+        updated_at=datetime(2026, 12, 1),
+    )
+    return row(**{**defaults, **kwargs})
+
+
+def _execute_returning(*, all=None, one_or_none=None):
+    """Session whose execute() result returns the given rows from .all() / .one_or_none()."""
+    result = MagicMock()
+    result.all.return_value = all or []
+    result.one_or_none.return_value = one_or_none
+    session = make_session()
+    session.execute = AsyncMock(return_value=result)
+    return session
+
+
+class TestGetProviderModels:
+    async def test_returns_records_with_provider_name(self):
+        m = _model_row()
+        session = _execute_returning(all=[(m, "Anthropic")])
+
+        [result] = await select_provider_models(session=session)
+
+        assert isinstance(result, ProviderModelRecord)
+        assert result.id == m.id
+        assert result.provider_name == "Anthropic"
+        assert result.model_id == "claude-opus-5-5"
+        assert result.name == "Claude Opus 5.5"
+        assert result.is_active is True
+
+    async def test_no_filters_by_default(self):
+        session = _execute_returning()
+
+        assert await select_provider_models(session=session) == []
+        assert params(session.execute.await_args) == []
+
+    async def test_applies_filters(self):
+        session = _execute_returning()
+
+        await select_provider_models(
+            session=session,
+            provider_id=PROVIDER_ID,
+            expertise="vector_embedding",
+            active_only=True,
         )
 
-        assert result == ["llama3", "gpt-5"]
-        assert params(session.scalars.await_args) == ["chat_completion"]
+        sql = str(session.execute.await_args.args[0])
+        assert "provider_models.is_active" in sql
+        assert params(session.execute.await_args) == [PROVIDER_ID, "vector_embedding"]
 
-    async def test_returns_empty_list_when_none(self):
-        session = make_session(scalars=[[]])
+
+class TestGetActiveModelsForProvider:
+    async def test_groups_models_by_expertise_with_names(self):
+        session = _execute_returning(
+            all=[
+                ("chat_completion", "glm-5.3", "GLM-5.3"),
+                ("vector_embedding", "bge-m3", "BGE M3"),
+                ("chat_completion", "glm-5.3-flash", "GLM-5.3 Flash"),
+            ]
+        )
+
+        result = await select_active_models_for_provider(
+            session=session, provider_name="Melious"
+        )
+
+        assert result == {
+            "chat_completion": {"glm-5.3": "GLM-5.3", "glm-5.3-flash": "GLM-5.3 Flash"},
+            "vector_embedding": {"bge-m3": "BGE M3"},
+        }
+
+    async def test_filters_on_provider_name_and_active(self):
+        session = _execute_returning()
 
         assert (
-            await get_models_by_expertise(session=session, expertise="translation")
-            == []
-        )
-
-
-class TestInsertModelWithExpertise:
-    async def test_inserts_new_model(self):
-        session = make_session(execute=[None])
-
-        result = await insert_model_with_expertise(
-            session=session, model_name="llama3", expertise="chat_completion"
-        )
-
-        assert isinstance(result, ModelWithExpertise)
-        assert result.model_name == "llama3"
-        assert result.expertise == "chat_completion"
-        assert result.created_date is not None
-        assert len(session.added) == 1
-        assert session.added[0].name == "llama3"
-        assert session.added[0].expertise == "chat_completion"
-
-    async def test_raises_error_for_duplicate(self):
-        existing = row(name="llama3", expertise="chat_completion")
-        session = make_session(execute=[existing])
-
-        with pytest.raises(ModelAlreadyExistsError) as exc_info:
-            await insert_model_with_expertise(
-                session=session, model_name="llama3", expertise="chat_completion"
+            await select_active_models_for_provider(
+                session=session, provider_name="Melious"
             )
+            == {}
+        )
+        sql = str(session.execute.await_args.args[0])
+        assert "provider_models.is_active" in sql
+        assert params(session.execute.await_args) == ["Melious"]
 
-        assert "llama3" in str(exc_info.value)
-        assert "already exists" in str(exc_info.value)
+
+class TestInsertProviderModel:
+    KWARGS = dict(
+        provider_id=PROVIDER_ID,
+        expertise="chat_completion",
+        model_id="claude-opus-5-5",
+        name="Claude Opus 5.5",
+    )
+
+    async def test_inserts_model(self):
+        session = make_session(scalar=["Anthropic"], execute=[None])
+
+        result = await insert_provider_model(session=session, **self.KWARGS)
+
+        [added] = session.added
+        assert isinstance(added, ProviderModelSchema)
+        assert added.provider_id == PROVIDER_ID
+        assert added.model_id == "claude-opus-5-5"
+        assert added.name == "Claude Opus 5.5"
+        assert added.is_active is True
+        session.refresh.assert_awaited_once_with(added)
+        assert result.provider_name == "Anthropic"
+        assert result.model_id == "claude-opus-5-5"
+
+    async def test_can_insert_disabled(self):
+        session = make_session(scalar=["Anthropic"], execute=[None])
+
+        result = await insert_provider_model(
+            session=session, is_active=False, **self.KWARGS
+        )
+
+        assert session.added[0].is_active is False
+        assert result.is_active is False
+
+    async def test_raises_when_provider_missing(self):
+        session = make_session(scalar=[None])
+
+        with pytest.raises(ProviderNotFoundError, match=str(PROVIDER_ID)):
+            await insert_provider_model(session=session, **self.KWARGS)
+
         assert session.added == []
 
-    async def test_same_name_different_expertise_raises(self):
-        # The model name is the primary key, so one name can only have one expertise.
-        existing = row(name="llama3", expertise="chat_completion")
-        session = make_session(execute=[existing])
+    async def test_raises_when_provider_already_has_model(self):
+        session = make_session(scalar=["Anthropic"], execute=[_model_row()])
 
-        with pytest.raises(ModelAlreadyExistsError) as exc_info:
-            await insert_model_with_expertise(
-                session=session, model_name="llama3", expertise="translation"
-            )
+        with pytest.raises(ProviderModelExistsError, match="claude-opus-5-5"):
+            await insert_provider_model(session=session, **self.KWARGS)
 
-        assert "chat_completion" in str(exc_info.value)
         assert session.added == []
 
-    async def test_duplicate_check_filters_on_name_only(self):
-        session = make_session(execute=[None])
+    async def test_duplicate_check_is_per_provider(self):
+        session = make_session(scalar=["Anthropic"], execute=[None])
 
-        await insert_model_with_expertise(
-            session=session, model_name="llama3", expertise="translation"
+        await insert_provider_model(session=session, **self.KWARGS)
+
+        assert params(session.execute.await_args) == [PROVIDER_ID, "claude-opus-5-5"]
+
+    async def test_records_creating_user(self):
+        user_id = uuid.uuid4()
+        session = make_session(scalar=["Anthropic"], execute=[None])
+
+        await insert_provider_model(session=session, created_by=user_id, **self.KWARGS)
+
+        [added] = session.added
+        assert added.created_by == str(user_id)
+        assert added.updated_by == str(user_id)
+
+    async def test_leaves_audit_fields_to_database_without_user(self):
+        session = make_session(scalar=["Anthropic"], execute=[None])
+
+        await insert_provider_model(session=session, **self.KWARGS)
+
+        [added] = session.added
+        assert added.created_by is None
+        assert added.updated_by is None
+
+
+class TestUpdateProviderModel:
+    async def test_disables_model(self):
+        m = _model_row()
+        session = _execute_returning(one_or_none=(m, "Anthropic"))
+
+        result = await update_provider_model(session=session, id=m.id, is_active=False)
+
+        assert m.is_active is False
+        assert m.name == "Claude Opus 5.5"
+        assert result.is_active is False
+        assert result.provider_name == "Anthropic"
+        session.flush.assert_awaited_once()
+
+    async def test_updates_only_given_fields(self):
+        m = _model_row(is_active=False)
+        session = _execute_returning(one_or_none=(m, "Anthropic"))
+
+        await update_provider_model(
+            session=session, id=m.id, name="Opus 5.5", expertise="system_one"
         )
 
-        assert params(session.execute.call_args) == ["llama3"]
+        assert m.name == "Opus 5.5"
+        assert m.expertise == "system_one"
+        assert m.is_active is False
 
-    async def test_refreshes_to_load_server_defaults(self):
-        session = make_session(execute=[None])
+    async def test_records_updating_user(self):
+        user_id = uuid.uuid4()
+        m = _model_row(updated_by="postgres")
+        session = _execute_returning(one_or_none=(m, "Anthropic"))
 
-        await insert_model_with_expertise(
-            session=session, model_name="llama3", expertise="chat_completion"
+        await update_provider_model(
+            session=session, id=m.id, is_active=False, updated_by=user_id
         )
 
-        session.refresh.assert_awaited_once_with(session.added[0])
+        assert m.updated_by == str(user_id)
 
+    async def test_leaves_updated_by_to_database_without_user(self):
+        m = _model_row(updated_by="postgres")
+        session = _execute_returning(one_or_none=(m, "Anthropic"))
 
-class TestDeleteModelByName:
-    async def test_deletes_model(self):
-        existing = row(name="llama3", expertise="chat_completion", created_date=None)
-        session = make_session(execute=[existing])
+        await update_provider_model(session=session, id=m.id, is_active=False)
 
-        result = await delete_model_by_name(session=session, model_name="llama3")
-
-        session.delete.assert_awaited_once_with(existing)
-        assert result.model_name == "llama3"
-        assert result.expertise == "chat_completion"
+        assert m.updated_by == "postgres"
 
     async def test_raises_when_not_found(self):
-        session = make_session(execute=[None])
+        session = _execute_returning(one_or_none=None)
 
-        with pytest.raises(ModelNotFoundError, match="llama3 does not exist"):
-            await delete_model_by_name(session=session, model_name="llama3")
+        with pytest.raises(ProviderModelNotFoundError):
+            await update_provider_model(session=session, id=uuid.uuid4(), name="x")
+
+
+class TestDeleteProviderModel:
+    async def test_deletes_and_returns_record(self):
+        m = _model_row()
+        session = _execute_returning(one_or_none=(m, "Anthropic"))
+
+        result = await delete_provider_model(session=session, id=m.id)
+
+        session.delete.assert_awaited_once_with(m)
+        assert result.id == m.id
+        assert result.provider_name == "Anthropic"
+
+    async def test_raises_when_not_found(self):
+        session = _execute_returning(one_or_none=None)
+
+        with pytest.raises(ProviderModelNotFoundError):
+            await delete_provider_model(session=session, id=uuid.uuid4())
 
         session.delete.assert_not_awaited()
-
-    async def test_filters_on_name(self):
-        existing = row(name="llama3", expertise="chat_completion", created_date=None)
-        session = make_session(execute=[existing])
-
-        await delete_model_by_name(session=session, model_name="llama3")
-
-        assert params(session.execute.await_args) == ["llama3"]

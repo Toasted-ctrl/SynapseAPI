@@ -31,20 +31,14 @@ class VectorEmbeddingSettings:
     model: VectorEmbeddingModel
 
 
-async def _validate_supported_model(model_name: str, model_type: ModelType) -> None:
-    match model_type:
-        case ModelType.CHAT_COMPLETION:
-            supported = await model_config.chat_completion_models()
-        case ModelType.TRANSLATION:
-            supported = await model_config.translation_models()
-        case ModelType.VECTOR_EMBEDDING:
-            supported = await model_config.vector_embedding_models()
-        case ModelType.SYSTEM_ONE:
-            supported = await model_config.system_one_models()
-    if model_name not in supported:
+async def _validate_supported_model(
+    provider: str, model_name: str, model_type: ModelType
+) -> None:
+    """Raises a 404 unless the model is active for this expertise on this Provider."""
+    if model_name not in await model_config.models(provider, model_type):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Unsupported {model_type} model: {model_name}",
+            detail=f"Unsupported {model_type} model for provider '{provider}': {model_name}",
         )
 
 
@@ -69,6 +63,8 @@ async def get_provider_configuration(
             detail=f"Provider not configured: {settings.model.provider}",
         )
     await _validate_supported_model(
-        model_name=settings.model.name, model_type=model_type
+        provider=settings.model.provider,
+        model_name=settings.model.name,
+        model_type=model_type,
     )
     return user_provider_registry[settings.model.provider]

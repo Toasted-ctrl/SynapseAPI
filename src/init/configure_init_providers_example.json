@@ -3,6 +3,7 @@
     "configured": false,
     "providers": [
         {
+            "id": "UUID for the provider (keep stable, user API keys are linked to it)",
             "name": "Ollama",
             "langchain_con": "ChatOllama",
             "base_url": "http://some-ip-address:11434",
@@ -12,6 +13,7 @@
             "requires_api_key": false
         },
         {
+            "id": "UUID for the provider (keep stable, user API keys are linked to it)",
             "name": "Melious",
             "langchain_con": "ChatOpenAI",
             "base_url": "https://api.melious.ai/v1",

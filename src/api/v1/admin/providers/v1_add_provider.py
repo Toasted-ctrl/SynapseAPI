@@ -26,9 +26,8 @@ async def admin_add_provider(
 ) -> ProviderRead:
     """Add a new provider to the database.
 
-    This endpoint creates a new provider record in the database. It checks for
-    duplicate providers based on the combination of name, base_url, internal,
-    requires_api_key, langchain_con, and mac_address.
+    This endpoint creates a new provider record in the database. A provider whose
+    name, base_url or mac_address is already in use is rejected.
 
     Args:
         provider: The provider data to create.
@@ -49,6 +48,7 @@ async def admin_add_provider(
             langchain_con=provider.langchain_con,
             session=session,
             mac_address=provider.mac_address,
+            host=provider.host,
         )
     except ProviderExistsError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))

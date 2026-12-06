@@ -2,7 +2,7 @@ from langchain_ollama import OllamaEmbeddings
 from langchain_openai import OpenAIEmbeddings
 
 from core.logging import get_logger
-from core.model_types import model_config
+from core.model_types import ModelType, model_config
 from providers.dataclasses import LangChainCon
 from security.encryption import decrypt
 
@@ -49,6 +49,7 @@ def _build_embedding_model(
 
 
 async def get_embedding(
+    provider: str,
     langchain_con: LangChainCon,
     model: str,
     prompt: str,
@@ -58,12 +59,10 @@ async def get_embedding(
 ) -> list[float]:
     """Retrieve embedding from indicated Provider with specified Embedding model."""
 
-    # TODO: Some Providers will probably not have any embedding models.
-    # Figure out some way to block if an embedding model is requested from a Provider
-    # that does not support it.
-
-    if model not in await model_config.vector_embedding_models():
-        raise ValueError(f"'{model}' is not recognized as embedding model ...")
+    if model not in await model_config.models(provider, ModelType.VECTOR_EMBEDDING):
+        raise ValueError(
+            f"'{model}' is not recognized as embedding model for Provider '{provider}' ..."
+        )
 
     embedding = _build_embedding_model(
         langchain_con=langchain_con,

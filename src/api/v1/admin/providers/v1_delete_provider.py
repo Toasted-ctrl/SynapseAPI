@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.admin import authorize_admin
+from core.model_types import model_config
 from database.providers import ProviderNotFoundError, delete_provider_record_by_id
 from database.session import get_db_session
 
@@ -13,7 +14,8 @@ router = APIRouter()
 @router.delete(
     "/admin/providers",
     tags=["Admin / Providers"],
-    description="Delete a provider by ID. Requires Admin permissions.",
+    description="Delete a provider by ID. Its models are deleted with it. "
+    "Requires Admin permissions.",
     status_code=status.HTTP_204_NO_CONTENT,
     responses={
         status.HTTP_404_NOT_FOUND: {"description": "Provider does not exist."},
@@ -34,6 +36,7 @@ async def admin_delete_provider(
         HTTPException 404: If no provider with the given ID exists.
     """
     try:
-        await delete_provider_record_by_id(id=id, session=session)
+        deleted = await delete_provider_record_by_id(id=id, session=session)
     except ProviderNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    model_config.invalidate(deleted.name)

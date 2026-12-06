@@ -19,19 +19,22 @@ class TestGetModels:
     def mock_model_config(self):
         """Mock model_config with predefined model lists."""
         with patch("providers.openai.models.model_config") as mock:
-            mock.chat_completion_models = AsyncMock(
-                return_value=[
-                    "gpt-4",
-                    "gpt-4-0613",
-                    "gpt-3.5-turbo",
-                    "gpt-3.5-turbo-16k",
-                ]
+            mock.provider_models = AsyncMock(
+                return_value={
+                    "chat_completion": [
+                        "gpt-4",
+                        "gpt-4-0613",
+                        "gpt-3.5-turbo",
+                        "gpt-3.5-turbo-16k",
+                    ],
+                    "translation": ["gpt-4", "gpt-3.5-turbo"],
+                    "vector_embedding": [
+                        "text-embedding-3-small",
+                        "text-embedding-3-large",
+                    ],
+                    "system_one": ["gpt-3.5-turbo"],
+                }
             )
-            mock.translation_models = AsyncMock(return_value=["gpt-4", "gpt-3.5-turbo"])
-            mock.vector_embedding_models = AsyncMock(
-                return_value=["text-embedding-3-small", "text-embedding-3-large"]
-            )
-            mock.system_one_models = AsyncMock(return_value=["gpt-3.5-turbo"])
             yield mock
 
     @pytest.fixture
@@ -63,6 +66,7 @@ class TestGetModels:
         mock_openai_client.return_value = mock_client
 
         result = await get_models(
+            provider_name="OpenAI",
             encrypted_api_key="encrypted-api-key-123",
             base_url="https://api.openai.com/v1",
         )
@@ -116,6 +120,7 @@ class TestGetModels:
         # Patch AuthenticationError to be raised
         with patch("providers.openai.models.AuthenticationError", Exception):
             result = await get_models(
+                provider_name="OpenAI",
                 encrypted_api_key="invalid-api-key",
                 base_url="https://api.openai.com/v1",
             )
@@ -141,6 +146,7 @@ class TestGetModels:
         mock_openai_client.return_value = mock_client
 
         result = await get_models(
+            provider_name="OpenAI",
             encrypted_api_key="encrypted-api-key-123",
             base_url="https://api.openai.com/v1",
         )
@@ -157,12 +163,14 @@ class TestGetModels:
         self, mock_decrypt, mock_model_config, mock_openai_client
     ):
         """Test when API returns models but none match the configured model lists."""
-        mock_model_config.chat_completion_models = AsyncMock(
-            return_value=["model-a", "model-b"]
+        mock_model_config.provider_models = AsyncMock(
+            return_value={
+                "chat_completion": ["model-a", "model-b"],
+                "translation": ["model-c"],
+                "vector_embedding": ["model-d"],
+                "system_one": ["model-e"],
+            }
         )
-        mock_model_config.translation_models = AsyncMock(return_value=["model-c"])
-        mock_model_config.vector_embedding_models = AsyncMock(return_value=["model-d"])
-        mock_model_config.system_one_models = AsyncMock(return_value=["model-e"])
 
         mock_client = AsyncMock()
         mock_models_response = MagicMock()
@@ -177,6 +185,7 @@ class TestGetModels:
         mock_openai_client.return_value = mock_client
 
         result = await get_models(
+            provider_name="OpenAI",
             encrypted_api_key="encrypted-api-key-123",
             base_url="https://api.openai.com/v1",
         )
@@ -193,17 +202,13 @@ class TestGetModels:
         self, mock_decrypt, mock_model_config, mock_openai_client
     ):
         """Test when only some models match the configured lists."""
-        mock_model_config.chat_completion_models = AsyncMock(
-            return_value=["gpt-4", "model-not-in-api"]
-        )
-        mock_model_config.translation_models = AsyncMock(
-            return_value=["model-not-in-api"]
-        )
-        mock_model_config.vector_embedding_models = AsyncMock(
-            return_value=["model-not-in-api"]
-        )
-        mock_model_config.system_one_models = AsyncMock(
-            return_value=["model-not-in-api"]
+        mock_model_config.provider_models = AsyncMock(
+            return_value={
+                "chat_completion": ["gpt-4", "model-not-in-api"],
+                "translation": ["model-not-in-api"],
+                "vector_embedding": ["model-not-in-api"],
+                "system_one": ["model-not-in-api"],
+            }
         )
 
         mock_client = AsyncMock()
@@ -218,6 +223,7 @@ class TestGetModels:
         mock_openai_client.return_value = mock_client
 
         result = await get_models(
+            provider_name="OpenAI",
             encrypted_api_key="encrypted-api-key-123",
             base_url="https://api.openai.com/v1",
         )
@@ -233,10 +239,14 @@ class TestGetModels:
     ):
         """Test when a model appears in all categories."""
         model_name = "gpt-4"
-        mock_model_config.chat_completion_models = AsyncMock(return_value=[model_name])
-        mock_model_config.translation_models = AsyncMock(return_value=[model_name])
-        mock_model_config.vector_embedding_models = AsyncMock(return_value=[model_name])
-        mock_model_config.system_one_models = AsyncMock(return_value=[model_name])
+        mock_model_config.provider_models = AsyncMock(
+            return_value={
+                "chat_completion": [model_name],
+                "translation": [model_name],
+                "vector_embedding": [model_name],
+                "system_one": [model_name],
+            }
+        )
 
         mock_client = AsyncMock()
         mock_models_response = MagicMock()
@@ -247,6 +257,7 @@ class TestGetModels:
         mock_openai_client.return_value = mock_client
 
         result = await get_models(
+            provider_name="OpenAI",
             encrypted_api_key="encrypted-api-key-123",
             base_url="https://api.openai.com/v1",
         )
@@ -271,7 +282,9 @@ class TestGetModels:
 
         test_key = "my-encrypted-key"
         await get_models(
-            encrypted_api_key=test_key, base_url="https://api.openai.com/v1"
+            provider_name="OpenAI",
+            encrypted_api_key=test_key,
+            base_url="https://api.openai.com/v1",
         )
 
         mock_decrypt.assert_called_once()
@@ -294,7 +307,9 @@ class TestGetModels:
 
         with patch("providers.openai.models.log") as mock_log:
             await get_models(
-                encrypted_api_key="test-key-123", base_url="https://api.melious.ai/v1"
+                provider_name="OpenAI",
+                encrypted_api_key="test-key-123",
+                base_url="https://api.melious.ai/v1",
             )
 
             mock_log.debug.assert_called_once()
@@ -318,6 +333,7 @@ class TestGetModels:
         with patch("providers.openai.models.log") as mock_log:
             with patch("providers.openai.models.AuthenticationError", Exception):
                 await get_models(
+                    provider_name="OpenAI",
                     encrypted_api_key="invalid-key",
                     base_url="https://api.openai.com/v1",
                 )
@@ -346,7 +362,9 @@ class TestGetModels:
         long_key = "a" * 100
         with patch("providers.openai.models.log") as mock_log:
             await get_models(
-                encrypted_api_key=long_key, base_url="https://api.openai.com/v1"
+                provider_name="OpenAI",
+                encrypted_api_key=long_key,
+                base_url="https://api.openai.com/v1",
             )
 
             call_args = mock_log.debug.call_args[0]
@@ -360,12 +378,14 @@ class TestGetModels:
         self, mock_decrypt, mock_model_config, mock_openai_client
     ):
         """Test that model order from API is preserved in results."""
-        mock_model_config.chat_completion_models = AsyncMock(
-            return_value=["model-a", "model-b", "model-c"]
+        mock_model_config.provider_models = AsyncMock(
+            return_value={
+                "chat_completion": ["model-a", "model-b", "model-c"],
+                "translation": [],
+                "vector_embedding": [],
+                "system_one": [],
+            }
         )
-        mock_model_config.translation_models = AsyncMock(return_value=[])
-        mock_model_config.vector_embedding_models = AsyncMock(return_value=[])
-        mock_model_config.system_one_models = AsyncMock(return_value=[])
 
         mock_client = AsyncMock()
         mock_models_response = MagicMock()
@@ -381,6 +401,7 @@ class TestGetModels:
         mock_openai_client.return_value = mock_client
 
         result = await get_models(
+            provider_name="OpenAI",
             encrypted_api_key="encrypted-api-key-123",
             base_url="https://api.openai.com/v1",
         )
@@ -402,6 +423,7 @@ class TestGetModels:
         mock_openai_client.return_value = mock_client
 
         result = await get_models(
+            provider_name="OpenAI",
             encrypted_api_key="encrypted-api-key-123",
             base_url="https://api.openai.com/v1",
         )
@@ -430,7 +452,9 @@ class TestGetModels:
 
         custom_base_url = "https://api.melious.ai/v1"
         await get_models(
-            encrypted_api_key="encrypted-api-key-123", base_url=custom_base_url
+            provider_name="OpenAI",
+            encrypted_api_key="encrypted-api-key-123",
+            base_url=custom_base_url,
         )
 
         mock_openai_client.assert_called_once()
@@ -459,7 +483,9 @@ class TestGetModels:
         for base_url in base_urls:
             mock_openai_client.reset_mock()
             result = await get_models(
-                encrypted_api_key="encrypted-api-key-123", base_url=base_url
+                provider_name="OpenAI",
+                encrypted_api_key="encrypted-api-key-123",
+                base_url=base_url,
             )
             assert result == {
                 "chat_completion": [],

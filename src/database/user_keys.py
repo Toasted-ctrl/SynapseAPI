@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
-from database.schemas.providers import ProvidersT
+from database.schemas.providers import ProviderSchema
 from database.schemas.user_keys import UserKeysT
 from security.encryption import decrypt, encrypt
 
@@ -94,8 +94,8 @@ async def get_or_store_key(
     if (
         await session.scalar(
             select(func.count())
-            .select_from(ProvidersT)
-            .where(ProvidersT.id == provider_id, ProvidersT.requires_api_key)
+            .select_from(ProviderSchema)
+            .where(ProviderSchema.id == provider_id, ProviderSchema.requires_api_key)
         )
         != 1
     ):

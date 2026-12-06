@@ -83,7 +83,7 @@ async def main() -> None:
         await create_preconfigured_vector_store_collections()
 
     if CREATE_PRECONFIGURED_MODELS:
-        print("\n---- STARTING ADDITION OF MODELS TO MODELST ----\n")
+        print("\n---- STARTING ADDITION OF PROVIDER MODELS ----\n")
         await create_preconfigured_models()
 
     if CREATE_PRECONFIGURED_MCPS:

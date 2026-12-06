@@ -12,9 +12,9 @@ from .documents_user import DocumentsUsersT
 from .mcp import MCPsT
 from .message_threads import MessageThreadsT
 from .model_sampling import ModelSamplingT
-from .models import ModelsT
+from .models import ProviderModelSchema
 from .persons_users import PersonsT, UsersT
-from .providers import ProvidersT
+from .providers import ProviderSchema
 from .user_keys import UserKeysT
 from .user_sessions import SessionsT
 from .user_skills import UserSkillsT
@@ -26,14 +26,14 @@ __all__ = [
     "AgentConfigurationSchema",
     "AgentSharingSchema",
     "Base",
+    "ProviderModelSchema",
+    "ProviderSchema",
     "ClientsT",  # TODO: Requires rework
     "DocumentsUsersT",  # TODO: Requires rework
     "MCPsT",  # TODO: Requires rework
     "MessageThreadsT",  # TODO: Requires rework
     "ModelSamplingT",  # TODO: Requires rework
-    "ModelsT",  # TODO: Requires rework
     "PersonsT",  # TODO: Requires rework
-    "ProvidersT",  # TODO: Requires rework
     "SessionsT",  # TODO: Requires rework
     "UserKeysT",  # TODO: Requires rework
     "UserSkillsT",  # TODO: Requires rework

@@ -53,6 +53,7 @@ async def get_vector_embedding(
 
     try:
         embedding = await get_embedding(
+            provider=prov.name,
             langchain_con=prov.langchain_con,
             model=payload.model.name,
             base_url=prov.base_url,

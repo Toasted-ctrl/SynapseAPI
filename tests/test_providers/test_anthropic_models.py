@@ -19,20 +19,18 @@ class TestGetModels:
     def mock_model_config(self):
         """Mock model_config with predefined model lists."""
         with patch("providers.anthropic.models.model_config") as mock:
-            mock.chat_completion_models = AsyncMock(
-                return_value=[
-                    "claude-3-sonnet-20240229",
-                    "claude-3-haiku-20240307",
-                    "claude-2-1",
-                ]
+            mock.provider_models = AsyncMock(
+                return_value={
+                    "chat_completion": [
+                        "claude-3-sonnet-20240229",
+                        "claude-3-haiku-20240307",
+                        "claude-2-1",
+                    ],
+                    "translation": ["claude-3-sonnet-20240229", "claude-2-1"],
+                    "vector_embedding": ["claude-3-sonnet-20240229"],
+                    "system_one": ["claude-3-haiku-20240307"],
+                }
             )
-            mock.translation_models = AsyncMock(
-                return_value=["claude-3-sonnet-20240229", "claude-2-1"]
-            )
-            mock.vector_embedding_models = AsyncMock(
-                return_value=["claude-3-sonnet-20240229"]
-            )
-            mock.system_one_models = AsyncMock(return_value=["claude-3-haiku-20240307"])
             yield mock
 
     @pytest.fixture
@@ -60,7 +58,9 @@ class TestGetModels:
         mock_client.__aexit__ = AsyncMock(return_value=None)
         mock_anthropic_client.return_value = mock_client
 
-        result = await get_models("encrypted-api-key-123")
+        result = await get_models(
+            provider_name="Anthropic", encrypted_api_key="encrypted-api-key-123"
+        )
 
         # Verify decrypt was called with the encrypted key
         mock_decrypt.assert_called_once_with(content="encrypted-api-key-123")
@@ -104,7 +104,9 @@ class TestGetModels:
 
         # Patch AuthenticationError to be raised
         with patch("providers.anthropic.models.AuthenticationError", Exception):
-            result = await get_models("invalid-api-key")
+            result = await get_models(
+                provider_name="Anthropic", encrypted_api_key="invalid-api-key"
+            )
 
         assert result == {
             "chat_completion": [],
@@ -126,7 +128,9 @@ class TestGetModels:
         mock_client.__aexit__ = AsyncMock(return_value=None)
         mock_anthropic_client.return_value = mock_client
 
-        result = await get_models("encrypted-api-key-123")
+        result = await get_models(
+            provider_name="Anthropic", encrypted_api_key="encrypted-api-key-123"
+        )
 
         assert result == {
             "chat_completion": [],
@@ -140,12 +144,14 @@ class TestGetModels:
         self, mock_decrypt, mock_model_config, mock_anthropic_client
     ):
         """Test when API returns models but none match the configured model lists."""
-        mock_model_config.chat_completion_models = AsyncMock(
-            return_value=["model-a", "model-b"]
+        mock_model_config.provider_models = AsyncMock(
+            return_value={
+                "chat_completion": ["model-a", "model-b"],
+                "translation": ["model-c"],
+                "vector_embedding": ["model-d"],
+                "system_one": ["model-e"],
+            }
         )
-        mock_model_config.translation_models = AsyncMock(return_value=["model-c"])
-        mock_model_config.vector_embedding_models = AsyncMock(return_value=["model-d"])
-        mock_model_config.system_one_models = AsyncMock(return_value=["model-e"])
 
         mock_client = AsyncMock()
         mock_models_response = MagicMock()
@@ -159,7 +165,9 @@ class TestGetModels:
         mock_client.__aexit__ = AsyncMock(return_value=None)
         mock_anthropic_client.return_value = mock_client
 
-        result = await get_models("encrypted-api-key-123")
+        result = await get_models(
+            provider_name="Anthropic", encrypted_api_key="encrypted-api-key-123"
+        )
 
         assert result == {
             "chat_completion": [],
@@ -173,17 +181,13 @@ class TestGetModels:
         self, mock_decrypt, mock_model_config, mock_anthropic_client
     ):
         """Test when only some models match the configured lists."""
-        mock_model_config.chat_completion_models = AsyncMock(
-            return_value=["claude-3-sonnet-20240229", "model-not-in-api"]
-        )
-        mock_model_config.translation_models = AsyncMock(
-            return_value=["model-not-in-api"]
-        )
-        mock_model_config.vector_embedding_models = AsyncMock(
-            return_value=["model-not-in-api"]
-        )
-        mock_model_config.system_one_models = AsyncMock(
-            return_value=["model-not-in-api"]
+        mock_model_config.provider_models = AsyncMock(
+            return_value={
+                "chat_completion": ["claude-3-sonnet-20240229", "model-not-in-api"],
+                "translation": ["model-not-in-api"],
+                "vector_embedding": ["model-not-in-api"],
+                "system_one": ["model-not-in-api"],
+            }
         )
 
         mock_client = AsyncMock()
@@ -197,7 +201,9 @@ class TestGetModels:
         mock_client.__aexit__ = AsyncMock(return_value=None)
         mock_anthropic_client.return_value = mock_client
 
-        result = await get_models("encrypted-api-key-123")
+        result = await get_models(
+            provider_name="Anthropic", encrypted_api_key="encrypted-api-key-123"
+        )
 
         assert result["chat_completion"] == ["claude-3-sonnet-20240229"]
         assert result["translation"] == []
@@ -210,10 +216,14 @@ class TestGetModels:
     ):
         """Test when a model appears in all categories."""
         model_name = "claude-3-sonnet-20240229"
-        mock_model_config.chat_completion_models = AsyncMock(return_value=[model_name])
-        mock_model_config.translation_models = AsyncMock(return_value=[model_name])
-        mock_model_config.vector_embedding_models = AsyncMock(return_value=[model_name])
-        mock_model_config.system_one_models = AsyncMock(return_value=[model_name])
+        mock_model_config.provider_models = AsyncMock(
+            return_value={
+                "chat_completion": [model_name],
+                "translation": [model_name],
+                "vector_embedding": [model_name],
+                "system_one": [model_name],
+            }
+        )
 
         mock_client = AsyncMock()
         mock_models_response = MagicMock()
@@ -223,7 +233,9 @@ class TestGetModels:
         mock_client.__aexit__ = AsyncMock(return_value=None)
         mock_anthropic_client.return_value = mock_client
 
-        result = await get_models("encrypted-api-key-123")
+        result = await get_models(
+            provider_name="Anthropic", encrypted_api_key="encrypted-api-key-123"
+        )
 
         assert result["chat_completion"] == [model_name]
         assert result["translation"] == [model_name]
@@ -244,7 +256,7 @@ class TestGetModels:
         mock_anthropic_client.return_value = mock_client
 
         test_key = "my-encrypted-key"
-        await get_models(test_key)
+        await get_models(provider_name="Anthropic", encrypted_api_key=test_key)
 
         mock_decrypt.assert_called_once()
         call_kwargs = mock_decrypt.call_args.kwargs
@@ -265,7 +277,9 @@ class TestGetModels:
         mock_anthropic_client.return_value = mock_client
 
         with patch("providers.anthropic.models.log") as mock_log:
-            await get_models("test-key-123")
+            await get_models(
+                provider_name="Anthropic", encrypted_api_key="test-key-123"
+            )
 
             mock_log.debug.assert_called_once()
             call_args = mock_log.debug.call_args[0]
@@ -286,7 +300,9 @@ class TestGetModels:
 
         with patch("providers.anthropic.models.log") as mock_log:
             with patch("providers.anthropic.models.AuthenticationError", Exception):
-                await get_models("invalid-key")
+                await get_models(
+                    provider_name="Anthropic", encrypted_api_key="invalid-key"
+                )
 
                 # Should have both the initial fetch log and the error log
                 assert mock_log.debug.call_count == 2
@@ -311,7 +327,7 @@ class TestGetModels:
 
         long_key = "a" * 100
         with patch("providers.anthropic.models.log") as mock_log:
-            await get_models(long_key)
+            await get_models(provider_name="Anthropic", encrypted_api_key=long_key)
 
             call_args = mock_log.debug.call_args[0]
             log_message = call_args[0]
@@ -324,12 +340,14 @@ class TestGetModels:
         self, mock_decrypt, mock_model_config, mock_anthropic_client
     ):
         """Test that model order from API is preserved in results."""
-        mock_model_config.chat_completion_models = AsyncMock(
-            return_value=["model-a", "model-b", "model-c"]
+        mock_model_config.provider_models = AsyncMock(
+            return_value={
+                "chat_completion": ["model-a", "model-b", "model-c"],
+                "translation": [],
+                "vector_embedding": [],
+                "system_one": [],
+            }
         )
-        mock_model_config.translation_models = AsyncMock(return_value=[])
-        mock_model_config.vector_embedding_models = AsyncMock(return_value=[])
-        mock_model_config.system_one_models = AsyncMock(return_value=[])
 
         mock_client = AsyncMock()
         mock_models_response = MagicMock()
@@ -344,7 +362,9 @@ class TestGetModels:
         mock_client.__aexit__ = AsyncMock(return_value=None)
         mock_anthropic_client.return_value = mock_client
 
-        result = await get_models("encrypted-api-key-123")
+        result = await get_models(
+            provider_name="Anthropic", encrypted_api_key="encrypted-api-key-123"
+        )
 
         # Order should match the order in the API response, filtered by config
         assert result["chat_completion"] == ["model-c", "model-a", "model-b"]
@@ -362,7 +382,9 @@ class TestGetModels:
         mock_client.__aexit__ = AsyncMock(return_value=None)
         mock_anthropic_client.return_value = mock_client
 
-        result = await get_models("encrypted-api-key-123")
+        result = await get_models(
+            provider_name="Anthropic", encrypted_api_key="encrypted-api-key-123"
+        )
 
         assert isinstance(result, dict)
         assert set(result.keys()) == {

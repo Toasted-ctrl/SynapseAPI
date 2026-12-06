@@ -140,7 +140,7 @@ All endpoints are prefixed with `/api/v1`. Full interactive documentation is ava
 | Providers    | `GET /providers/models`, `GET /providers/models/sampling`, `GET /providers/configuration` | Available models and provider setup |
 | Tools        | `GET /tools/mcp`                                                          | Available MCP servers                           |
 | Health       | `GET /root`, `GET /status`                                                | Service info and health check                   |
-| Admin        | `GET, POST, DELETE /admin/models`                                         | List models by expertise, and register or remove models (Admin only) |
+| Admin        | `GET, POST /admin/models`, `PATCH, DELETE /admin/models/{id}`             | List, allow, enable/disable or remove models per Provider (Admin only) |
 | Admin        | `GET, POST, DELETE /admin/providers`                                      | List, register, or remove providers (Admin only) |
 | Admin        | `POST, DELETE /admin/tools/mcp`                                           | Register or remove MCP servers (Admin only)     |
 

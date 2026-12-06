@@ -1,13 +1,14 @@
 import uuid
+from datetime import datetime
 
-from sqlalchemy import UUID, Boolean, String
+from sqlalchemy import UUID, Boolean, DateTime, String, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from database.schemas.base import Base
+from .base import Base
 
 
-class ProvidersT(Base):
-    __tablename__ = "providers"
+class ProviderSchema(Base):
+    __tablename__ = "provider_records"
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID, primary_key=True, default=lambda: uuid.uuid4()
@@ -26,3 +27,25 @@ class ProvidersT(Base):
     internal: Mapped[bool] = mapped_column(Boolean, nullable=False)
 
     requires_api_key: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=False), nullable=False, server_default=func.now()
+    )
+
+    created_by: Mapped[str] = mapped_column(
+        String(100), nullable=False, server_default=text("current_user")
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=False),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+    updated_by: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False,
+        server_default=text("current_user"),
+        onupdate=text("current_user"),
+    )

@@ -5,9 +5,9 @@ import pytest
 
 @pytest.fixture
 def mock_embedding_models():
-    """Mock the supported vector embedding models."""
+    """Mock the vector embedding models active on the Provider."""
     with patch(
-        "providers.vector_embedding.model_config.vector_embedding_models",
+        "providers.vector_embedding.model_config.models",
         new=AsyncMock(
             return_value=[
                 "nomic-embed-text",

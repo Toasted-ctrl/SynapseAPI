@@ -51,6 +51,14 @@ class ProviderCreate(BaseModel):
             description="Optional MAC address associated with the Provider.",
         ),
     ] = None
+    host: Annotated[
+        str | None,
+        Field(
+            max_length=30,
+            default=None,
+            description="Optional hostname associated with the Provider.",
+        ),
+    ] = None
 
 
 class ProviderRead(BaseModel):

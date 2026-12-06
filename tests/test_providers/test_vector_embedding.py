@@ -162,6 +162,7 @@ class TestGetEmbedding:
             return_value=mock_embedding,
         ):
             result = await get_embedding(
+                provider="TestProvider",
                 langchain_con=LangChainCon.OLLAMA,
                 model="nomic-embed-text",
                 prompt="test prompt",
@@ -184,6 +185,7 @@ class TestGetEmbedding:
             return_value=mock_embedding,
         ):
             result = await get_embedding(
+                provider="TestProvider",
                 langchain_con=LangChainCon.OPENAI,
                 model="text-embedding-3-small",
                 prompt="test prompt",
@@ -200,6 +202,7 @@ class TestGetEmbedding:
         """Test that invalid model raises ValueError."""
         with pytest.raises(ValueError, match="is not recognized as embedding model"):
             await get_embedding(
+                provider="TestProvider",
                 langchain_con=LangChainCon.OLLAMA,
                 model="invalid-model",
                 prompt="test prompt",
@@ -219,6 +222,7 @@ class TestGetEmbedding:
             return_value=mock_embedding,
         ) as mock_build:
             await get_embedding(
+                provider="TestProvider",
                 langchain_con=LangChainCon.OPENAI,
                 model="text-embedding-3-small",
                 prompt="test prompt",
@@ -248,6 +252,7 @@ class TestGetEmbedding:
             return_value=mock_embedding,
         ):
             result = await get_embedding(
+                provider="TestProvider",
                 langchain_con=LangChainCon.OLLAMA,
                 model="nomic-embed-text",
                 prompt="",
@@ -270,6 +275,7 @@ class TestGetEmbedding:
             return_value=mock_embedding,
         ):
             result = await get_embedding(
+                provider="TestProvider",
                 langchain_con=LangChainCon.OPENAI,
                 model="text-embedding-3-large",
                 prompt="test prompt",

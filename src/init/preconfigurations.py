@@ -5,6 +5,7 @@ import uuid
 from sqlalchemy import select
 
 from core.logging import get_logger
+from core.model_types import ModelType
 from database.client import (
     ClientRecordAlreadyExistsError,
     ClientRecordInsert,
@@ -13,15 +14,20 @@ from database.client import (
 )
 from database.mcps import MCPNameConflictError, MCPRecord, insert_mcp_record
 from database.models import (
-    ModelAlreadyExistsError,
     ModelSamplingAlreadyExistsError,
+    ProviderModelExistsError,
     insert_model_sampling_record,
-    insert_model_with_expertise,
+    insert_provider_model,
 )
-from database.providers import ProviderExistsError, insert_provider_record
+from database.providers import (
+    ProviderExistsError,
+    ProviderNotFoundError,
+    get_provider_record_by_name,
+    insert_provider_record,
+)
 from database.schemas.clients import ClientsT
 from database.schemas.persons_users import PersonsT, UsersT
-from database.schemas.providers import ProvidersT
+from database.schemas.providers import ProviderSchema
 from database.schemas.user_keys import UserKeysT
 from database.session import get_db_session_ctx
 from database.vector_store import (
@@ -63,7 +69,10 @@ def _load_preconfigured_data(filename: str) -> dict:
 
 
 async def create_preconfigured_providers() -> None:
-    """Loads the configure_init_providers.json file and adds all preconfigured providers to the database."""
+    """Loads the configure_init_providers.json file and adds all preconfigured providers to the database.
+
+    Each provider should have a fixed 'id': user API keys reference the provider by this ID,
+    so it must stay the same across environments and re-seeds."""
 
     data = _load_preconfigured_data(filename="configure_init_providers.json")
     providers = data.get("providers", [])
@@ -81,9 +90,23 @@ async def create_preconfigured_providers() -> None:
             if not name:
                 log.error("Provider missing required 'name' field, skipping...")
                 continue
+            raw_id = provider.get("id")
+            if raw_id is None:
+                log.warning(
+                    f"Provider '{name}' has no 'id' in configure_init_providers.json, "
+                    "a random one will be generated..."
+                )
+            try:
+                provider_id = uuid.UUID(raw_id) if raw_id is not None else None
+            except ValueError:
+                log.error(
+                    f"Provider '{name}' has an invalid 'id' '{raw_id}', skipping..."
+                )
+                continue
             try:
                 await insert_provider_record(
                     session=session,
+                    id=provider_id,
                     name=name,
                     langchain_con=provider.get("langchain_con"),
                     base_url=provider.get("base_url"),
@@ -313,7 +336,7 @@ async def create_preconfigured_user_clients() -> None:
             else:
                 for key, value in api_keys.items():
                     provider_id = await session.scalar(
-                        select(ProvidersT.id).where(ProvidersT.name == key)
+                        select(ProviderSchema.id).where(ProviderSchema.name == key)
                     )
 
                     k_exists = (
@@ -346,23 +369,52 @@ async def create_preconfigured_user_clients() -> None:
 
 
 async def create_preconfigured_models() -> None:
-    """Adds all preconfigured models to the ModelsT table based on their respective expertise."""
+    """Loads init_provider_models.json and allows every listed model on its Provider.
 
-    data = _load_preconfigured_data(filename="configure_model_types.json")
+    The file is structured as {expertise: {provider_name: {model_id: {"name": ...}}}}.
+    Providers must already exist (see create_preconfigured_providers); models of unknown
+    Providers or unknown expertise are skipped with a warning. Existing Provider models
+    are left untouched, so a model that was disabled stays disabled."""
+
+    data = _load_preconfigured_data(filename="init_provider_models.json")
     if not data:
         log.error(
-            "'configure_model_types.json' is empty or missing - no models will be configured."
+            "'init_provider_models.json' is empty or missing - no models will be configured."
         )
         return
     async with get_db_session_ctx() as session:
-        for expertise, models in data.items():
-            if not models:
+        provider_ids: dict[str, uuid.UUID | None] = {}
+        for expertise, providers in data.items():
+            if expertise not in ModelType:
+                if providers:
+                    log.warning(
+                        f"Unknown expertise '{expertise}', skipping its models..."
+                    )
                 continue
-            for model in models:
-                try:
-                    await insert_model_with_expertise(session, model, expertise)
-                except ModelAlreadyExistsError as e:
-                    log.info(f"{e}, skipping.")
+            for provider_name, models in providers.items():
+                if provider_name not in provider_ids:
+                    try:
+                        provider = await get_provider_record_by_name(
+                            name=provider_name, session=session
+                        )
+                        provider_ids[provider_name] = provider.id
+                    except ProviderNotFoundError as e:
+                        log.warning(f"{e} Skipping its models...")
+                        provider_ids[provider_name] = None
+                provider_id = provider_ids[provider_name]
+                if provider_id is None:
+                    continue
+                for model_id, model in models.items():
+                    try:
+                        await insert_provider_model(
+                            session=session,
+                            provider_id=provider_id,
+                            expertise=expertise,
+                            model_id=model_id,
+                            name=model.get("name") or model_id,
+                        )
+                    except ProviderModelExistsError as e:
+                        log.info(f"{e}, skipping.")
 
 
 async def create_preconfigured_mcps() -> None:
