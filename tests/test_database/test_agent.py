@@ -111,7 +111,13 @@ def integrity_error(constraint: str) -> IntegrityError:
 
 
 def mcp_row(mcp_id: uuid.UUID):
-    return row(id=mcp_id, name="search", url="http://mcp", transport="streamable_http")
+    return row(
+        id=mcp_id,
+        name="search",
+        url="http://mcp",
+        transport="streamable_http",
+        is_active=True,
+    )
 
 
 class TestAgentConfigurationModels:
@@ -164,7 +170,7 @@ class TestCreateAgentConfiguration:
         config = make_config(
             description="Helps out.", tools=AgentTools(mcp_ids=[mcp_id])
         )
-        session = make_session(execute=[None, mcp_row(mcp_id)])
+        session = make_session(execute=[None], scalars=[[mcp_row(mcp_id)]])
 
         result = await create_agent_configuration(
             session=session, user_id=user_id, config=config
@@ -191,7 +197,7 @@ class TestCreateAgentConfiguration:
     async def test_stored_settings_exclude_column_fields_and_serialize_uuids(self):
         mcp_id = uuid.uuid4()
         config = make_config(tools=AgentTools(mcp_ids=[mcp_id]))
-        session = make_session(execute=[None, mcp_row(mcp_id)])
+        session = make_session(execute=[None], scalars=[[mcp_row(mcp_id)]])
 
         await create_agent_configuration(
             session=session, user_id=uuid.uuid4(), config=config
@@ -214,15 +220,29 @@ class TestCreateAgentConfiguration:
             )
         assert session.added == []
 
-    async def test_raises_when_mcp_missing(self):
-        config = make_config(tools=AgentTools(mcp_ids=[uuid.uuid4()]))
-        session = make_session(execute=[None, None])
+    async def test_raises_when_mcp_missing_or_disabled(self):
+        # Missing and disabled MCPs are both absent from the active-MCP lookup.
+        missing = uuid.uuid4()
+        config = make_config(tools=AgentTools(mcp_ids=[missing]))
+        session = make_session(execute=[None], scalars=[[]])
 
-        with pytest.raises(AgentReferenceError, match="does not exist"):
+        with pytest.raises(AgentReferenceError, match="do not exist or are disabled"):
             await create_agent_configuration(
                 session=session, user_id=uuid.uuid4(), config=config
             )
         assert session.added == []
+
+    async def test_reference_error_names_only_unavailable_mcps(self):
+        available, unavailable = uuid.uuid4(), uuid.uuid4()
+        config = make_config(tools=AgentTools(mcp_ids=[available, unavailable]))
+        session = make_session(execute=[None], scalars=[[mcp_row(available)]])
+
+        with pytest.raises(AgentReferenceError) as exc_info:
+            await create_agent_configuration(
+                session=session, user_id=uuid.uuid4(), config=config
+            )
+        assert str(unavailable) in str(exc_info.value)
+        assert str(available) not in str(exc_info.value)
 
     async def test_raises_name_taken_on_concurrent_insert(self):
         session = make_session(execute=[None])

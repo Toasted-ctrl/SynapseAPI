@@ -12,7 +12,7 @@ from langchain_mcp_adapters.sessions import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
-from database.mcps import get_mcp_by_id
+from database.mcps import get_active_mcps_by_ids
 
 log = get_logger()
 
@@ -43,13 +43,21 @@ async def get_mcp_tools(
     mcp_ids: list[uuid.UUID],
 ) -> list[BaseTool]:
     """Creates MCP tools for an AI agent to use.
+    MCPs that are disabled or no longer exist are skipped with a warning.
     Raises MCPUnavailableError naming every MCP server that failed to load."""
     if not mcp_ids:
         return []
-    # TODO: Replace with one function that can find all MCP ids in one turn.
-    confs = await asyncio.gather(
-        *[get_mcp_by_id(session=session, mcp_id=mcp_id) for mcp_id in mcp_ids]
-    )
+    confs = await get_active_mcps_by_ids(session=session, mcp_ids=mcp_ids)
+    skipped = set(mcp_ids) - {conf.id for conf in confs}
+    if skipped:
+        # The agent keeps working without these; it was configured with MCPs that
+        # have since been disabled or deleted by an Admin.
+        log.warning(
+            f"Skipping {len(skipped)} unavailable (disabled or deleted) MCP(s): "
+            f"{', '.join(str(i) for i in skipped)}"
+        )
+    if not confs:
+        return []
     conn: dict[str, Connection] = {
         conf.name: url_connection(url=f"{conf.url}/mcp", transport=conf.transport)
         for conf in confs

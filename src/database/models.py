@@ -1,7 +1,7 @@
-import uuid
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -49,8 +49,8 @@ class ProviderModelRecord:
         updated_at: When the record was last updated.
     """
 
-    id: uuid.UUID
-    provider_id: uuid.UUID
+    id: UUID
+    provider_id: UUID
     provider_name: str
     expertise: str
     model_id: str
@@ -76,7 +76,7 @@ def _to_record(m: ProviderModelSchema, provider_name: str) -> ProviderModelRecor
 
 async def select_provider_models(
     session: AsyncSession,
-    provider_id: uuid.UUID | None = None,
+    provider_id: UUID | None = None,
     expertise: str | None = None,
     active_only: bool = False,
 ) -> list[ProviderModelRecord]:
@@ -126,12 +126,12 @@ async def select_active_models_for_provider(
 
 async def insert_provider_model(
     session: AsyncSession,
-    provider_id: uuid.UUID,
+    provider_id: UUID,
     expertise: str,
     model_id: str,
     name: str,
     is_active: bool = True,
-    created_by: uuid.UUID | None = None,
+    created_by: UUID | None = None,
 ) -> ProviderModelRecord:
     """Allows a model on a Provider.
     created_by is the ID of the User adding the model; if None, the database role is
@@ -176,7 +176,7 @@ async def insert_provider_model(
 
 
 async def _get_provider_model_with_provider_name(
-    session: AsyncSession, id: uuid.UUID
+    session: AsyncSession, id: UUID
 ) -> tuple[ProviderModelSchema, str]:
     row = (
         await session.execute(
@@ -192,11 +192,11 @@ async def _get_provider_model_with_provider_name(
 
 async def update_provider_model(
     session: AsyncSession,
-    id: uuid.UUID,
+    id: UUID,
     name: str | None = None,
     expertise: str | None = None,
     is_active: bool | None = None,
-    updated_by: uuid.UUID | None = None,
+    updated_by: UUID | None = None,
 ) -> ProviderModelRecord:
     """Updates a ProviderModel. Fields left as None are not changed.
     Use is_active to enable or disable a model on its Provider without deleting it.
@@ -221,9 +221,7 @@ async def update_provider_model(
     return _to_record(model, provider_name)
 
 
-async def delete_provider_model(
-    session: AsyncSession, id: uuid.UUID
-) -> ProviderModelRecord:
+async def delete_provider_model(session: AsyncSession, id: UUID) -> ProviderModelRecord:
     """Removes a model from a Provider.
 
     Raises:

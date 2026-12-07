@@ -16,7 +16,7 @@ from api.v1.playground.models import (
     DecisionAgentConfigurationRead,
 )
 from core.logging import get_logger
-from database.mcps import get_mcp_by_id
+from database.mcps import get_active_mcps_by_ids
 from security.encryption import decrypt, encrypt
 
 from .schemas.agent_configurations import AgentConfigurationSchema
@@ -120,12 +120,17 @@ def _to_decision_configuration(
 async def _validate_references(
     session: AsyncSession, config: AgentConfigurationCreate
 ) -> None:
-    """Raises AgentReferenceError if the configuration references records that do not exist."""
-    for mcp_id in config.tools.mcp_ids:
-        try:
-            await get_mcp_by_id(session=session, mcp_id=mcp_id)
-        except ValueError as e:
-            raise AgentReferenceError(str(e)) from e
+    """Raises AgentReferenceError if the configuration references MCPs that do not
+    exist or are disabled."""
+    mcp_ids = config.tools.mcp_ids
+    active = {
+        mcp.id for mcp in await get_active_mcps_by_ids(session=session, mcp_ids=mcp_ids)
+    }
+    unavailable = [str(mcp_id) for mcp_id in mcp_ids if mcp_id not in active]
+    if unavailable:
+        raise AgentReferenceError(
+            f"MCP(s) {', '.join(unavailable)} do not exist or are disabled."
+        )
 
 
 async def _flush_or_name_taken(session: AsyncSession, name: str) -> None:

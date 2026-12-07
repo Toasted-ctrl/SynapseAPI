@@ -87,7 +87,7 @@ async def main() -> None:
         await create_preconfigured_models()
 
     if CREATE_PRECONFIGURED_MCPS:
-        print("\n---- ADDING MCPS TO MCPST ----\n")
+        print("\n---- ADDING MCPS TO MCPSchema ----\n")
         await create_preconfigured_mcps()
 
     if CREATE_PRECONFIGURED_MODEL_SAMPLING:

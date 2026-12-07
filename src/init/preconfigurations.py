@@ -25,7 +25,7 @@ from database.providers import (
     get_provider_record_by_name,
     insert_provider_record,
 )
-from database.schemas.clients import ClientsT
+from database.schemas.clients import ClientSchema
 from database.schemas.persons_users import PersonsT, UsersT
 from database.schemas.providers import ProviderSchema
 from database.schemas.user_keys import UserKeysT
@@ -250,8 +250,8 @@ async def create_preconfigured_user_clients() -> None:
         async with get_db_session_ctx() as session:
             c_exists = (
                 await session.scalars(
-                    select(ClientsT).where(
-                        ClientsT.id == uuid.UUID(client.get("client_id"))
+                    select(ClientSchema).where(
+                        ClientSchema.id == uuid.UUID(client.get("client_id"))
                     )
                 )
             ).all()
@@ -262,7 +262,7 @@ async def create_preconfigured_user_clients() -> None:
                 )
 
             else:
-                nc = ClientsT(
+                nc = ClientSchema(
                     id=uuid.UUID(client.get("client_id")),
                     api_key_hash=get_hash_sha256(client.get("api_key")),
                     client_type=client_type.value,
@@ -418,7 +418,7 @@ async def create_preconfigured_models() -> None:
 
 
 async def create_preconfigured_mcps() -> None:
-    """Adds all preconfigured mcps to the MCPsT table."""
+    """Adds all preconfigured mcps to the MCPSchema table."""
 
     data = _load_preconfigured_data(filename="configure_init_mcps.json")
     if not data:

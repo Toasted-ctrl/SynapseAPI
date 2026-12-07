@@ -7,9 +7,9 @@ from .administrators import AdministratorSchema
 from .agent_configurations import AgentConfigurationSchema
 from .agent_sharing import AgentSharingSchema
 from .base import Base
-from .clients import ClientsT
+from .clients import ClientSchema
 from .documents_user import DocumentsUsersT
-from .mcp import MCPsT
+from .mcps import MCPSchema
 from .message_threads import MessageThreadsT
 from .model_sampling import ModelSamplingT
 from .models import ProviderModelSchema
@@ -28,9 +28,9 @@ __all__ = [
     "Base",
     "ProviderModelSchema",
     "ProviderSchema",
-    "ClientsT",  # TODO: Requires rework
+    "ClientSchema",
     "DocumentsUsersT",  # TODO: Requires rework
-    "MCPsT",  # TODO: Requires rework
+    "MCPSchema",
     "MessageThreadsT",  # TODO: Requires rework
     "ModelSamplingT",  # TODO: Requires rework
     "PersonsT",  # TODO: Requires rework

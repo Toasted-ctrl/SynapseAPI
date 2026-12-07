@@ -8,7 +8,7 @@ from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
-from database.schemas.clients import ClientsT
+from database.schemas.clients import ClientSchema
 from security.encryption import encrypt
 from security.hash import get_hash_sha256
 
@@ -98,9 +98,11 @@ async def insert_client_record(
     """
     exists = (
         await session.execute(
-            select(ClientsT).where(
-                ClientsT.blind_index_client_name == get_hash_sha256(record.client_name),
-                ClientsT.blind_index_owner_email == get_hash_sha256(record.owner_email),
+            select(ClientSchema).where(
+                ClientSchema.blind_index_client_name
+                == get_hash_sha256(record.client_name),
+                ClientSchema.blind_index_owner_email
+                == get_hash_sha256(record.owner_email),
             )
         )
     ).scalar_one_or_none()
@@ -108,7 +110,7 @@ async def insert_client_record(
         raise ClientRecordAlreadyExistsError(
             f"Client already exists with ID {exists.id}"
         )
-    c = ClientsT(
+    c = ClientSchema(
         id=record.id if record.id else None,
         api_key_hash=get_hash_sha256(record.api_key),
         client_type=record.client_type,
@@ -162,7 +164,7 @@ async def select_client_identity_from_api_key(
     try:
         c = (
             await session.execute(
-                select(ClientsT).where(ClientsT.api_key_hash == api_key_hash)
+                select(ClientSchema).where(ClientSchema.api_key_hash == api_key_hash)
             )
         ).scalar_one()
         if not c.is_active:
@@ -198,7 +200,9 @@ async def select_client_identity_from_client_id(
     """
     try:
         c = (
-            await session.execute(select(ClientsT).where(ClientsT.id == client_id))
+            await session.execute(
+                select(ClientSchema).where(ClientSchema.id == client_id)
+            )
         ).scalar_one()
     except NoResultFound:
         log.error(f"No Client found with ID '{client_id}'.")
