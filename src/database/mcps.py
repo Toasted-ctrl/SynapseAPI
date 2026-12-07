@@ -94,6 +94,21 @@ async def get_mcp_by_id(session: AsyncSession, mcp_id: UUID) -> MCPRecord:
     return _to_record(mcp)
 
 
+async def select_mcp_records(session: AsyncSession) -> list[MCPRecord]:
+    """Returns the full configuration of all MCPs, including disabled ones, sorted
+    by name. For Admins; Users get get_mcps instead.
+
+    Args:
+        session: Async SQLAlchemy session.
+
+    Returns:
+        MCPRecords of all MCPs.
+    """
+    mcps = (await session.scalars(select(MCPSchema).order_by(MCPSchema.name))).all()
+    log.debug(f"Found {len(mcps)} MCP configurations.")
+    return [_to_record(mcp) for mcp in mcps]
+
+
 async def get_active_mcps_by_ids(
     session: AsyncSession, mcp_ids: list[UUID]
 ) -> list[MCPRecord]:

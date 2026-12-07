@@ -34,6 +34,10 @@ class MCPConfigurationRead(MCPConfigurationBase):
     id: Annotated[UUID, Field(description="ID of the MCP.")]
 
 
+class MCPConfigurationListRead(BaseModel):
+    mcps: list[MCPConfigurationRead]
+
+
 class MCPConfigurationCreate(MCPConfigurationBase):
     pass
 

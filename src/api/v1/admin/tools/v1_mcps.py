@@ -11,17 +11,36 @@ from database.mcps import (
     MCPRecord,
     delete_mcp_by_id,
     insert_mcp_record,
+    select_mcp_records,
     update_mcp_record,
 )
 from database.session import get_db_session
 
 from .models import (
     MCPConfigurationCreate,
+    MCPConfigurationListRead,
     MCPConfigurationRead,
     MCPConfigurationUpdate,
 )
 
 router = APIRouter()
+
+
+@router.get(
+    "/admin/tools/mcp",
+    tags=["Admin / Tools"],
+    description="Lists all MCPs with their configuration, including disabled ones. "
+    "Requires Admin permissions.",
+    response_model=MCPConfigurationListRead,
+    dependencies=[Depends(authorize_admin)],
+)
+async def admin_get_tools_mcps(
+    session: AsyncSession = Depends(get_db_session),
+) -> MCPConfigurationListRead:
+    mcps = await select_mcp_records(session=session)
+    return MCPConfigurationListRead(
+        mcps=[MCPConfigurationRead(**asdict(mcp)) for mcp in mcps]
+    )
 
 
 @router.post(

@@ -15,6 +15,7 @@ from database.mcps import (
     get_mcp_by_id,
     get_mcps,
     insert_mcp_record,
+    select_mcp_records,
     update_mcp_record,
 )
 from database.schemas.audit import AUDIT_ADMIN_SETTING
@@ -56,6 +57,35 @@ class TestGetMcps:
         await get_mcps(session=session)
 
         assert "is_active" in str(session.scalars.await_args.args[0])
+
+
+class TestSelectMcpRecords:
+    async def test_returns_full_records_including_disabled(self):
+        a = mcp_row(name="files")
+        b = mcp_row(name="search", is_active=False)
+        session = make_session(scalars=[[a, b]])
+
+        assert await select_mcp_records(session=session) == [
+            MCPRecord(
+                id=a.id, name="files", url="http://mcp", transport="streamable_http"
+            ),
+            MCPRecord(
+                id=b.id,
+                name="search",
+                url="http://mcp",
+                transport="streamable_http",
+                is_active=False,
+            ),
+        ]
+
+    async def test_does_not_filter_on_active_and_orders_by_name(self):
+        session = make_session(scalars=[[]])
+
+        await select_mcp_records(session=session)
+
+        stmt = str(session.scalars.await_args.args[0])
+        assert "WHERE" not in stmt
+        assert "ORDER BY mcp_servers.name" in stmt
 
 
 class TestGetActiveMcpsByIds:
