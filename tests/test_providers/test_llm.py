@@ -73,6 +73,7 @@ class TestBuildLLM:
             top_k=5,
             stop=None,
             max_tokens=1024,
+            stream_usage=True,
         )
         mock_decrypt.assert_called_once_with("encrypted-key-123")
 
@@ -135,6 +136,7 @@ class TestBuildLLM:
             top_p=0.85,
             stop_sequences=None,
             max_completion_tokens=1024,
+            stream_usage=True,
         )
         # top_k should not be passed to ChatOpenAI
         call_kwargs = mock_chat_openai.call_args.kwargs
@@ -414,6 +416,7 @@ class TestBuildLLM:
 
             mock_log.debug.assert_called_once()
             call_args = mock_log.debug.call_args[0]
-            # Extract provider name from enum value
-            provider_name = provider_enum.value
-            assert f"Constructing Chat Model: {provider_name}" in call_args[0]
+            assert (
+                f"Constructing Chat Model for langchain_con: {provider_enum}"
+                in call_args[0]
+            )

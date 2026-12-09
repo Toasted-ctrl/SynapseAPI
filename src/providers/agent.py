@@ -246,59 +246,98 @@ async def stream_agent(
 
     log.debug(f"Stream agent config created for User '{user_id}'.")
 
-    yield {"type": "thread", "data": {"thread_id": str(thread_id)}}
-    async for event in agent.astream(
-        agent_input,
-        config=config,
-        stream_mode=["messages", "updates"],
-        version="v2",
-    ):
-        if event["type"] == "messages":
-            token, metadata = event["data"]
+    # Accumulate usage deltas per message (AIMessageChunk usage is additive).
+    usage_by_message: dict[str, dict] = {}
 
-            if isinstance(token, AIMessageChunk):
-                if token.tool_call_chunks:
-                    for chunk in token.tool_call_chunks:
-                        yield {
-                            "type": "tool_call",
-                            "data": {
-                                "name": chunk.get("name"),
-                                "args": chunk.get("args", ""),
-                                "id": chunk.get("id"),
-                                "index": chunk.get("index", 0),
-                                "metadata": metadata,
+    yield {"type": "thread", "data": {"thread_id": str(thread_id)}}
+    try:
+        async for event in agent.astream(
+            agent_input,
+            config=config,
+            stream_mode=["messages", "updates"],
+            version="v2",
+        ):
+            if event["type"] == "messages":
+                token, metadata = event["data"]
+
+                if isinstance(token, AIMessageChunk):
+                    usage = token.usage_metadata
+                    if usage:
+                        message_id = token.id or f"anon-{len(usage_by_message)}"
+                        entry = usage_by_message.setdefault(
+                            message_id,
+                            {
+                                "input_tokens": 0,
+                                "output_tokens": 0,
+                                "total_tokens": 0,
+                                "input_token_details": {"cache_read": 0},
                             },
+                        )
+                        entry["input_tokens"] += usage.get("input_tokens") or 0
+                        entry["output_tokens"] += usage.get("output_tokens") or 0
+                        entry["total_tokens"] += usage.get("total_tokens") or 0
+                        details = usage.get("input_token_details") or {}
+                        entry["input_token_details"]["cache_read"] += (
+                            details.get("cache_read") or 0
+                        )
+
+                    if token.tool_call_chunks:
+                        for chunk in token.tool_call_chunks:
+                            yield {
+                                "type": "tool_call",
+                                "data": {
+                                    "name": chunk.get("name"),
+                                    "args": chunk.get("args", ""),
+                                    "id": chunk.get("id"),
+                                    "index": chunk.get("index", 0),
+                                    "metadata": metadata,
+                                },
+                            }
+
+                    content = _extract_content(token)
+                    if content:
+                        yield {
+                            "type": "message",
+                            "data": {"content": content, "metadata": metadata},
                         }
 
-                content = _extract_content(token)
-                if content:
+                elif isinstance(token, ToolMessage):
                     yield {
-                        "type": "message",
-                        "data": {"content": content, "metadata": metadata},
+                        "type": "tool_result",
+                        "data": {
+                            "content": token.content,
+                            "name": token.name,
+                            "tool_call_id": token.tool_call_id,
+                            "metadata": metadata,
+                        },
                     }
 
-            elif isinstance(token, ToolMessage):
-                yield {
-                    "type": "tool_result",
-                    "data": {
-                        "content": token.content,
-                        "name": token.name,
-                        "tool_call_id": token.tool_call_id,
-                        "metadata": metadata,
-                    },
-                }
+            elif event["type"] == "updates":
+                data = event["data"]
+                # The run paused on client tool calls. The stream ends after this event,
+                # and the client continues the run by sending the results.
+                if isinstance(data, dict) and INTERRUPT_KEY in data:
+                    yield {
+                        "type": "tool_request",
+                        "data": {"tool_calls": _client_tool_calls(data[INTERRUPT_KEY])},
+                    }
+                else:
+                    yield {"type": "update", "data": data}
+    finally:
+        # TODO: Logging token usage, add function to record token usage in db.
+        input_tokens = output_tokens = total_tokens = cache_read = 0
+        for message_usage in usage_by_message.values():
+            input_tokens += message_usage["input_tokens"]
+            output_tokens += message_usage["output_tokens"]
+            total_tokens += message_usage["total_tokens"]
+            cache_read += message_usage["input_token_details"]["cache_read"]
 
-        elif event["type"] == "updates":
-            data = event["data"]
-            # The run paused on client tool calls. The stream ends after this event,
-            # and the client continues the run by sending the results.
-            if isinstance(data, dict) and INTERRUPT_KEY in data:
-                yield {
-                    "type": "tool_request",
-                    "data": {"tool_calls": _client_tool_calls(data[INTERRUPT_KEY])},
-                }
-            else:
-                yield {"type": "update", "data": data}
+        new_input_tokens = input_tokens - cache_read
+
+        log.debug(f"Total input tokens (cache): {cache_read}")
+        log.debug(f"Total input tokens (new): {new_input_tokens}")
+        log.debug(f"Total output tokens: {output_tokens}")
+        log.debug(f"Total tokens: {total_tokens}")
 
 
 class AgentRunResult(TypedDict):

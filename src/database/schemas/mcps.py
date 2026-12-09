@@ -55,7 +55,6 @@ class MCPSchema(Base):
 
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID,
-        ForeignKey("administrators.user_id", ondelete="SET NULL"),
         nullable=True,
     )
 
