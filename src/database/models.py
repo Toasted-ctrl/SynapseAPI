@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
+from database.audit import set_audit_admin
 from database.providers import ProviderNotFoundError
 from database.schemas.model_sampling import ModelSamplingT
 from database.schemas.models import ProviderModelSchema
@@ -134,8 +135,8 @@ async def insert_provider_model(
     created_by: UUID | None = None,
 ) -> ProviderModelRecord:
     """Allows a model on a Provider.
-    created_by is the ID of the User adding the model; if None, the database role is
-    recorded instead.
+    created_by is the ID of the Admin adding the model, None when added by the system
+    (e.g. init scripts); the database role is recorded either way.
 
     Raises:
         ProviderNotFoundError: If the Provider does not exist.
@@ -165,8 +166,8 @@ async def insert_provider_model(
         model_id=model_id,
         name=name,
         is_active=is_active,
-        created_by=str(created_by) if created_by is not None else None,
-        updated_by=str(created_by) if created_by is not None else None,
+        created_by=created_by,
+        updated_by=created_by,
     )
     session.add(model)
     await session.flush()
@@ -200,8 +201,8 @@ async def update_provider_model(
 ) -> ProviderModelRecord:
     """Updates a ProviderModel. Fields left as None are not changed.
     Use is_active to enable or disable a model on its Provider without deleting it.
-    updated_by is the ID of the User making the change; if None, the database role is
-    recorded instead.
+    updated_by is the ID of the Admin making the change, None for a system change. The
+    database trigger writes it to `updated_by`, along with the database role.
 
     Raises:
         ProviderModelNotFoundError: If no ProviderModel with this ID exists.
@@ -213,8 +214,7 @@ async def update_provider_model(
         model.expertise = expertise
     if is_active is not None:
         model.is_active = is_active
-    if updated_by is not None:
-        model.updated_by = str(updated_by)
+    await set_audit_admin(session, updated_by)
     await session.flush()
     await session.refresh(model)
     log.info(f"Model '{model.model_id}' updated for Provider '{provider_name}'.")

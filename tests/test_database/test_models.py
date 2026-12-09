@@ -178,8 +178,8 @@ class TestInsertProviderModel:
         await insert_provider_model(session=session, created_by=user_id, **self.KWARGS)
 
         [added] = session.added
-        assert added.created_by == str(user_id)
-        assert added.updated_by == str(user_id)
+        assert added.created_by == user_id
+        assert added.updated_by == user_id
 
     async def test_leaves_audit_fields_to_database_without_user(self):
         session = make_session(scalar=["Anthropic"], execute=[None])
@@ -216,24 +216,29 @@ class TestUpdateProviderModel:
         assert m.expertise == "system_one"
         assert m.is_active is False
 
-    async def test_records_updating_user(self):
+    async def test_records_updating_admin(self):
         user_id = uuid.uuid4()
-        m = _model_row(updated_by="postgres")
+        m = _model_row()
         session = _execute_returning(one_or_none=(m, "Anthropic"))
 
         await update_provider_model(
             session=session, id=m.id, is_active=False, updated_by=user_id
         )
 
-        assert m.updated_by == str(user_id)
+        # The audit trigger copies this setting into updated_by.
+        assert params(session.execute.await_args) == [
+            "app.admin_id",
+            str(user_id),
+            True,
+        ]
 
-    async def test_leaves_updated_by_to_database_without_user(self):
-        m = _model_row(updated_by="postgres")
+    async def test_marks_system_change_without_admin(self):
+        m = _model_row()
         session = _execute_returning(one_or_none=(m, "Anthropic"))
 
         await update_provider_model(session=session, id=m.id, is_active=False)
 
-        assert m.updated_by == "postgres"
+        assert params(session.execute.await_args) == ["app.admin_id", "", True]
 
     async def test_raises_when_not_found(self):
         session = _execute_returning(one_or_none=None)
