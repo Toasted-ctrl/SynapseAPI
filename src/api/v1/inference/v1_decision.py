@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from httpx import ConnectError, ConnectTimeout, HTTPStatusError, ReadTimeout
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,6 +9,7 @@ from auth.user import authenticate_user
 from core.logging import get_logger
 from core.model_types import ModelType
 from database.agent import AgentNotFoundError, get_decision_agent_configuration
+from database.models import select_provider_model_uuid_by_model_id
 from database.providers import (
     ProviderConfiguration,
     UserProviderRegistry,
@@ -16,7 +19,7 @@ from database.session import get_db_session
 from database.user import UserIdentity
 from providers.melious.system_one import get_decision
 
-from .helpers import DecisionSettings, get_provider_configuration
+from .helpers import DecisionSettings, get_provider_configuration, resolve_thread_id
 from .models import DecisionCreate, DecisionRead
 
 router = APIRouter()
@@ -102,6 +105,14 @@ async def decision(
         model_type=ModelType.SYSTEM_ONE,
     )
 
+    model_uuid: UUID = await select_provider_model_uuid_by_model_id(
+        session=session, provider_name=agent.model.provider, model_id=agent.model.name
+    )
+
+    thread_id: UUID = await resolve_thread_id(
+        session=session, user_id=user.id, thread_id=None
+    )
+
     # Melious is currently the only supported provider with System One models.
     if "melious" not in prov.base_url.lower() or prov.encrypted_api_key is None:
         raise HTTPException(
@@ -116,6 +127,10 @@ async def decision(
             model=agent.model.name,
             state=state,
             questions=agent.questions,
+            model_uuid=model_uuid,
+            user_id=user.id,
+            thread_id=thread_id,
+            session=session,
         )
     except ConnectTimeout, ConnectError:
         raise HTTPException(

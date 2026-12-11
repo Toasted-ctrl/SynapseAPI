@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from decimal import Decimal
 from uuid import UUID
 
@@ -10,6 +11,7 @@ from .schemas.message_run_usage import MessageRunUsageSchema
 
 log = get_logger()
 
+
 PPM = Decimal(1_000_000)
 
 
@@ -17,6 +19,14 @@ def _cost_usd(token_count: int, rate_per_million: float | None) -> Decimal:
     if not rate_per_million:
         return Decimal(0)
     return (Decimal(token_count) * Decimal(str(rate_per_million))) / PPM
+
+
+@dataclass(frozen=True)
+class ModelUsageRecord:
+    input_token_cost_usd: Decimal
+    cache_read_token_cost_usd: Decimal
+    output_token_cost_usd: Decimal
+    total_cost_usd: Decimal
 
 
 async def insert_message_run_usage(
@@ -28,7 +38,7 @@ async def insert_message_run_usage(
     thread_id: UUID,
     user_id: UUID,
     model_uuid: UUID,
-) -> None:
+) -> ModelUsageRecord:
     # TODO: Currently no conversion done for EUR > USD, fix later.
     pricing: ModelPricingRecord = await select_model_pricing_by_model_uuid(
         session=session, model_uuid=model_uuid
@@ -56,6 +66,9 @@ async def insert_message_run_usage(
     )
     session.add(c)
     await session.flush()
-    log.debug(
-        f"Inserted message run usage for run {run_id} (model {model_uuid}): total_cost_usd={total_cost_usd}"
+    return ModelUsageRecord(
+        input_token_cost_usd=input_token_cost_usd,
+        cache_read_token_cost_usd=cache_read_token_cost_usd,
+        output_token_cost_usd=output_token_cost_usd,
+        total_cost_usd=total_cost_usd,
     )

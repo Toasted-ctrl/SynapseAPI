@@ -1,10 +1,13 @@
-import uuid
 from collections.abc import AsyncGenerator
 from typing import Any, Literal, TypedDict
+from uuid import UUID
 
 from langchain.agents import create_agent
 from langchain.agents.middleware import wrap_model_call, wrap_tool_call
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolMessage
+from langchain_core.messages.ai import UsageMetadata, add_usage
+from langchain_core.outputs import ChatGeneration, LLMResult
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.errors import GraphBubbleUp
@@ -38,7 +41,7 @@ async def _tool_errors_to_model(request, handler):
         raise
     except Exception as e:
         tool_name = request.tool_call["name"]
-        log.warning(f"Tool '{tool_name}' raised an error: {e!r}")
+        log.warning(f"Tool '{tool_name}' raised an error: {e!r}.")
         return ToolMessage(
             content=f"Tool '{tool_name}' failed with error: {e}",
             name=tool_name,
@@ -93,9 +96,6 @@ def build_agent_model(
     checkpointer: AsyncPostgresSaver | None = None,
     client_tools: list[ClientToolCreate] | None = None,
 ) -> CompiledStateGraph:
-
-    log.debug("Creating agent ...")
-
     llm = build_llm(
         langchain_con=langchain_con,
         model=model,
@@ -108,14 +108,11 @@ def build_agent_model(
         stop_sequence=stop_sequence,
     )
 
-    log.debug("Built Model to add to agent ...")
-
     # First in the list is the outermost layer, so _tool_errors_to_model sees (and
     # passes on) the interrupts of client tool calls.
     middleware = [_drop_empty_text_blocks, _tool_errors_to_model]
     if client_tools:
         middleware.append(ClientToolsMiddleware(client_tools))
-
     agent = create_agent(
         model=llm,
         tools=tools,
@@ -123,16 +120,69 @@ def build_agent_model(
         checkpointer=checkpointer,
         middleware=middleware,
     )
-
-    log.debug("Agent created, returning ...")
-
+    log.debug(f"Created CompiledStateGraph with Model {model}.")
     return agent
 
 
-def _run_config(thread_id: uuid.UUID, user_id: uuid.UUID) -> RunnableConfig:
+class _RunUsageHandler(BaseCallbackHandler):
+    """Sums the token usage of every model call in one agent run.
+
+    on_llm_end fires once per model call (each tool loop iteration), with the usage
+    of that call only, both for ainvoke and for streamed calls (chunks merged).
+    """
+
+    # Run in the event loop instead of a thread executor, summing is cheap.
+    run_inline = True
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.usage: UsageMetadata | None = None
+
+    def on_llm_end(self, response: LLMResult, **kwargs: Any) -> None:
+        for generations in response.generations:
+            for generation in generations:
+                if not isinstance(generation, ChatGeneration):
+                    continue
+                message = generation.message
+                if isinstance(message, AIMessage) and message.usage_metadata:
+                    self.usage = add_usage(self.usage, message.usage_metadata)
+
+
+async def _record_run_usage(
+    session: AsyncSession,
+    usage: UsageMetadata | None,
+    run_id: UUID,
+    thread_id: UUID,
+    user_id: UUID,
+    model_uuid: UUID,
+) -> None:
+    usage = usage or {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
+    # input_tokens includes the cached tokens, which are priced separately.
+    cache_read = (usage.get("input_token_details") or {}).get("cache_read") or 0
+    input_tokens = usage.get("input_tokens", 0) - cache_read
+    output_tokens = usage.get("output_tokens", 0)
+    log.debug(
+        f"Run {run_id} usage: input={input_tokens}, cache_read={cache_read}, "
+        f"output={output_tokens}, total={usage.get('total_tokens', 0)}."
+    )
+    await insert_message_run_usage(
+        session=session,
+        input_token_count=input_tokens,
+        cache_read_token_count=cache_read,
+        output_token_count=output_tokens,
+        run_id=run_id,
+        thread_id=thread_id,
+        user_id=user_id,
+        model_uuid=model_uuid,
+    )
+
+
+def _run_config(
+    thread_id: UUID, user_id: UUID, usage_handler: _RunUsageHandler
+) -> RunnableConfig:
     return {
         "configurable": {"thread_id": str(thread_id)},
-        "callbacks": [langfuse_handler],
+        "callbacks": [langfuse_handler, usage_handler],
         "metadata": {"thread_id": str(thread_id), "user_id": str(user_id)},
     }
 
@@ -181,7 +231,7 @@ def _client_tool_calls(interrupts: tuple[Interrupt, ...]) -> list[ClientToolCall
 
 async def build_agent_input(
     agent: CompiledStateGraph,
-    thread_id: uuid.UUID,
+    thread_id: UUID,
     prompt: str | None,
     tool_results: list[ToolResultCreate] | None,
 ) -> AgentInput:
@@ -192,6 +242,7 @@ async def build_agent_input(
     NoPendingToolCallsError for results while it isn't, and InvalidToolResultsError
     if the results don't match the pending calls exactly.
     """
+
     state = await agent.aget_state({"configurable": {"thread_id": str(thread_id)}})
     interrupts: tuple[Interrupt, ...] = state.interrupts
 
@@ -242,22 +293,19 @@ async def stream_agent(
     session: AsyncSession,
     agent: CompiledStateGraph,
     agent_input: AgentInput,
-    thread_id: uuid.UUID,
-    user_id: uuid.UUID,
-    model_uuid: uuid.UUID,
+    thread_id: UUID,
+    user_id: UUID,
+    model_uuid: UUID,
 ) -> AsyncGenerator[AgentEvent]:
 
-    config = _run_config(thread_id=thread_id, user_id=user_id)
-
-    log.debug(f"Stream agent config created for User '{user_id}'.")
-
-    run_id: uuid.UUID = await insert_message_run_content(
+    usage_handler = _RunUsageHandler()
+    config = _run_config(
+        thread_id=thread_id, user_id=user_id, usage_handler=usage_handler
+    )
+    run_id: UUID = await insert_message_run_content(
         session=session, thread_id=thread_id, user_id=user_id
     )
-
-    # Accumulate usage deltas per message (AIMessageChunk usage is additive).
-    usage_by_message: dict[str, dict] = {}
-
+    log.debug(f"Streaming agent with Model UUID {model_uuid}.")
     yield {"type": "thread", "data": {"thread_id": str(thread_id)}}
     try:
         async for event in agent.astream(
@@ -270,26 +318,6 @@ async def stream_agent(
                 token, metadata = event["data"]
 
                 if isinstance(token, AIMessageChunk):
-                    usage = token.usage_metadata
-                    if usage:
-                        message_id = token.id or f"anon-{len(usage_by_message)}"
-                        entry = usage_by_message.setdefault(
-                            message_id,
-                            {
-                                "input_tokens": 0,
-                                "output_tokens": 0,
-                                "total_tokens": 0,
-                                "input_token_details": {"cache_read": 0},
-                            },
-                        )
-                        entry["input_tokens"] += usage.get("input_tokens") or 0
-                        entry["output_tokens"] += usage.get("output_tokens") or 0
-                        entry["total_tokens"] += usage.get("total_tokens") or 0
-                        details = usage.get("input_token_details") or {}
-                        entry["input_token_details"]["cache_read"] += (
-                            details.get("cache_read") or 0
-                        )
-
                     if token.tool_call_chunks:
                         for chunk in token.tool_call_chunks:
                             yield {
@@ -333,26 +361,9 @@ async def stream_agent(
                 else:
                     yield {"type": "update", "data": data}
     finally:
-        # TODO: Logging token usage, add function to record token usage in db.
-        input_tokens = output_tokens = total_tokens = cache_read = 0
-        for message_usage in usage_by_message.values():
-            input_tokens += message_usage["input_tokens"]
-            output_tokens += message_usage["output_tokens"]
-            total_tokens += message_usage["total_tokens"]
-            cache_read += message_usage["input_token_details"]["cache_read"]
-
-        new_input_tokens = input_tokens - cache_read
-
-        log.debug(f"Total input tokens (cache): {cache_read}")
-        log.debug(f"Total input tokens (new): {new_input_tokens}")
-        log.debug(f"Total output tokens: {output_tokens}")
-        log.debug(f"Total tokens: {total_tokens}")
-
-        await insert_message_run_usage(
+        await _record_run_usage(
             session=session,
-            input_token_count=new_input_tokens,
-            cache_read_token_count=cache_read,
-            output_token_count=output_tokens,
+            usage=usage_handler.usage,
             run_id=run_id,
             thread_id=thread_id,
             user_id=user_id,
@@ -369,16 +380,39 @@ class AgentRunResult(TypedDict):
 async def run_agent(
     agent: CompiledStateGraph,
     agent_input: AgentInput,
-    thread_id: uuid.UUID,
-    user_id: uuid.UUID,
+    thread_id: UUID,
+    user_id: UUID,
+    session: AsyncSession,
+    model_uuid: UUID,
 ) -> AgentRunResult:
-    # TODO: Add token usage count and cost logging.
-    config = _run_config(thread_id=thread_id, user_id=user_id)
+    """Runs the agent to completion (non-streaming) and returns the final messages.
 
-    log.debug(f"Run agent config created for User '{user_id}'.")
+    Records a message run and its token usage. Usage is recorded even when the run
+    fails, since the model calls made before the error were still billed. If the run
+    pauses on client tool calls, the pending calls are returned so the caller can
+    resume the run with their results via build_agent_input.
+    """
 
-    result = await agent.ainvoke(agent_input, config=config)
-
+    run_id: UUID = await insert_message_run_content(
+        session=session, thread_id=thread_id, user_id=user_id
+    )
+    usage_handler = _RunUsageHandler()
+    config = _run_config(
+        thread_id=thread_id, user_id=user_id, usage_handler=usage_handler
+    )
+    log.debug(f"Running Agent with Model UUID {model_uuid}.")
+    try:
+        result = await agent.ainvoke(agent_input, config=config)
+    finally:
+        # Also on errors, the model calls made before the error were still billed.
+        await _record_run_usage(
+            session=session,
+            usage=usage_handler.usage,
+            run_id=run_id,
+            thread_id=thread_id,
+            user_id=user_id,
+            model_uuid=model_uuid,
+        )
     return {
         "messages": result["messages"],
         "pending_tool_calls": _client_tool_calls(result.get(INTERRUPT_KEY, ())),

@@ -135,8 +135,21 @@ def _mixed_tool_call_replies() -> list[AIMessage]:
                 {"name": "server_tool", "args": {"query": "q"}, "id": "s1"},
                 {"name": "bash", "args": {"command": "ls"}, "id": "c1"},
             ],
+            usage_metadata={
+                "input_tokens": 100,
+                "output_tokens": 10,
+                "total_tokens": 110,
+                "input_token_details": {"cache_read": 40},
+            },
         ),
-        AIMessage(content="All done."),
+        AIMessage(
+            content="All done.",
+            usage_metadata={
+                "input_tokens": 150,
+                "output_tokens": 20,
+                "total_tokens": 170,
+            },
+        ),
     ]
 
 
@@ -146,21 +159,51 @@ def no_langfuse():
         yield
 
 
-@pytest.mark.usefixtures("no_langfuse")
+@pytest.fixture
+def insert_usage():
+    """Patches the run inserts, returning the mock of the usage insert."""
+    with (
+        patch(
+            "providers.agent.insert_message_run_content",
+            AsyncMock(return_value=uuid.uuid4()),
+        ),
+        patch("providers.agent.insert_message_run_usage", AsyncMock()) as mock,
+    ):
+        yield mock
+
+
+async def _run(agent, agent_input, thread_id, user_id):
+    return await run_agent(
+        agent, agent_input, thread_id, user_id, AsyncMock(), uuid.uuid4()
+    )
+
+
+def _usage_counts(insert_usage: AsyncMock) -> tuple[int, int, int]:
+    kwargs = insert_usage.await_args.kwargs
+    return (
+        kwargs["input_token_count"],
+        kwargs["cache_read_token_count"],
+        kwargs["output_token_count"],
+    )
+
+
+@pytest.mark.usefixtures("no_langfuse", "insert_usage")
 class TestClientToolRun:
     @pytest.mark.asyncio
-    async def test_pauses_on_client_tool_and_resumes_with_result(self):
+    async def test_pauses_on_client_tool_and_resumes_with_result(self, insert_usage):
         server_calls: list[str] = []
         agent = _build_agent(_mixed_tool_call_replies(), server_calls)
         thread_id, user_id = uuid.uuid4(), uuid.uuid4()
 
         agent_input = await build_agent_input(agent, thread_id, "hi", None)
-        result = await run_agent(agent, agent_input, thread_id, user_id)
+        result = await _run(agent, agent_input, thread_id, user_id)
 
         assert result["pending_tool_calls"] == [
             {"tool_call_id": "c1", "name": "bash", "args": {"command": "ls"}}
         ]
         assert server_calls == ["q"]
+        # Usage of the paused run, with cached input tokens counted separately
+        assert _usage_counts(insert_usage) == (60, 40, 10)
 
         agent_input = await build_agent_input(
             agent,
@@ -169,9 +212,11 @@ class TestClientToolRun:
             [ToolResultCreate(tool_call_id="c1", content="file.txt")],
         )
         assert isinstance(agent_input, Command)
-        result = await run_agent(agent, agent_input, thread_id, user_id)
+        result = await _run(agent, agent_input, thread_id, user_id)
 
         assert result["pending_tool_calls"] == []
+        # Only the model call of this run, not the earlier calls in the thread
+        assert _usage_counts(insert_usage) == (150, 0, 20)
         # The server tool ran before the pause and isn't run again
         assert server_calls == ["q"]
         tool_messages = {
@@ -213,6 +258,7 @@ class TestClientToolRun:
         insert_usage.assert_awaited_once()
         assert insert_usage.await_args.kwargs["run_id"] == run_id
         assert insert_usage.await_args.kwargs["model_uuid"] == model_uuid
+        assert _usage_counts(insert_usage) == (60, 40, 10)
 
         requests = [e for e in events if e["type"] == "tool_request"]
         assert requests == [
@@ -237,7 +283,7 @@ class TestClientToolRun:
     async def test_prompt_while_paused_raises(self):
         agent = _build_agent(_mixed_tool_call_replies(), [])
         thread_id, user_id = uuid.uuid4(), uuid.uuid4()
-        await run_agent(
+        await _run(
             agent,
             await build_agent_input(agent, thread_id, "hi", None),
             thread_id,
@@ -273,7 +319,7 @@ class TestClientToolRun:
     async def test_mismatched_results_raise(self, results, message):
         agent = _build_agent(_mixed_tool_call_replies(), [])
         thread_id, user_id = uuid.uuid4(), uuid.uuid4()
-        await run_agent(
+        await _run(
             agent,
             await build_agent_input(agent, thread_id, "hi", None),
             thread_id,

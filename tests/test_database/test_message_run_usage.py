@@ -5,7 +5,11 @@ from decimal import Decimal
 import pytest
 from db_helpers import make_session, params, row
 
-from database.message_run_usage import _cost_usd, insert_message_run_usage
+from database.message_run_usage import (
+    ModelUsageRecord,
+    _cost_usd,
+    insert_message_run_usage,
+)
 from database.schemas.message_run_usage import MessageRunUsageSchema
 
 RUN_ID = uuid.uuid4()
@@ -51,7 +55,12 @@ class TestInsertMessageRunUsage:
 
         result = await call_insert(session)
 
-        assert result is None
+        assert result == ModelUsageRecord(
+            input_token_cost_usd=Decimal("3.0"),
+            cache_read_token_cost_usd=Decimal("0.15"),
+            output_token_cost_usd=Decimal("3.0"),
+            total_cost_usd=Decimal("6.15"),
+        )
         [added] = session.added
         assert isinstance(added, MessageRunUsageSchema)
         assert added.run_id == RUN_ID

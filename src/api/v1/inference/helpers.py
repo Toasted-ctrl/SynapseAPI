@@ -1,10 +1,17 @@
 from dataclasses import dataclass
+from uuid import UUID
 
 from fastapi import HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.v1.inference.models import TranslationModel, VectorEmbeddingModel
 from api.v1.playground.models import AgentModel, AgentTools, DecisionAgentModel
 from core.model_types import ModelType, model_config
+from database.message_threads import (
+    ThreadNotFoundError,
+    insert_message_thread,
+    select_message_thread_by_thread_id,
+)
 from database.providers import ProviderConfiguration, UserProviderRegistry
 
 
@@ -68,3 +75,18 @@ async def get_provider_configuration(
         model_type=model_type,
     )
     return user_provider_registry[settings.model.provider]
+
+
+async def resolve_thread_id(
+    session: AsyncSession,
+    user_id: UUID,
+    thread_id: UUID | None = None,
+) -> UUID:
+    if not thread_id:
+        return await insert_message_thread(session=session, user_id=user_id)
+    try:
+        return await select_message_thread_by_thread_id(
+            session=session, thread_id=thread_id, user_id=user_id
+        )
+    except ThreadNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
