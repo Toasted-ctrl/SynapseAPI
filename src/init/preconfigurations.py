@@ -13,11 +13,17 @@ from database.client import (
     insert_client_record,
 )
 from database.mcps import MCPNameConflictError, MCPRecord, insert_mcp_record
+from database.model_sampling import (
+    ModelSamplingValueConflictError,
+    insert_model_sampling_value_by_model_uuid,
+)
 from database.models import (
-    ModelSamplingAlreadyExistsError,
     ProviderModelExistsError,
-    insert_model_sampling_record,
     insert_provider_model,
+)
+from database.pricing import (
+    ModelPricingConflictError,
+    insert_model_pricing_by_model_id,
 )
 from database.providers import (
     ProviderExistsError,
@@ -26,6 +32,7 @@ from database.providers import (
     insert_provider_record,
 )
 from database.schemas.clients import ClientSchema
+from database.schemas.models import ProviderModelSchema
 from database.schemas.persons_users import PersonsT, UsersT
 from database.schemas.providers import ProviderSchema
 from database.schemas.user_keys import UserKeysT
@@ -371,10 +378,14 @@ async def create_preconfigured_user_clients() -> None:
 async def create_preconfigured_models() -> None:
     """Loads init_provider_models.json and allows every listed model on its Provider.
 
-    The file is structured as {expertise: {provider_name: {model_id: {"name": ...}}}}.
+    The file is structured as
+    {expertise: {provider_name: {model_id: {"id": ..., "name": ..., "is_active": ...}}}}.
+    All model fields are optional: id is generated when missing, name falls back to the
+    model_id and is_active defaults to true.
     Providers must already exist (see create_preconfigured_providers); models of unknown
     Providers or unknown expertise are skipped with a warning. Existing Provider models
-    are left untouched, so a model that was disabled stays disabled."""
+    are left untouched, so a model that was disabled stays disabled. Models with an
+    invalid id are skipped with a warning."""
 
     data = _load_preconfigured_data(filename="init_provider_models.json")
     if not data:
@@ -406,14 +417,105 @@ async def create_preconfigured_models() -> None:
                     continue
                 for model_id, model in models.items():
                     try:
+                        record_id = (
+                            uuid.UUID(str(model["id"])) if model.get("id") else None
+                        )
+                    except ValueError:
+                        log.warning(
+                            f"Invalid id '{model['id']}' for model '{model_id}' of "
+                            f"Provider '{provider_name}', skipping."
+                        )
+                        continue
+                    try:
                         await insert_provider_model(
                             session=session,
                             provider_id=provider_id,
                             expertise=expertise,
                             model_id=model_id,
                             name=model.get("name") or model_id,
+                            is_active=model.get("is_active", True),
+                            id=record_id,
                         )
                     except ProviderModelExistsError as e:
+                        log.info(f"{e}, skipping.")
+
+
+def _existing_model_uuid(
+    model: dict, label: str, existing_ids: set[uuid.UUID], purpose: str
+) -> uuid.UUID | None:
+    """Resolve a preconfigured model's "id" to the UUID of an existing provider model.
+
+    Args:
+        model: The model's entry from init_provider_models.json.
+        label: Human-readable model description used in log messages.
+        existing_ids: UUIDs of all rows currently in provider_models.
+        purpose: What is being configured for the model (e.g. "pricing"), used in
+            log messages.
+
+    Returns:
+        The model's UUID, or None (with a warning logged) if the id is missing,
+        invalid, or not present in provider_models.
+    """
+    try:
+        record_id = uuid.UUID(str(model.get("id")))
+    except ValueError:
+        log.warning(
+            f"Invalid or missing id '{model.get('id')}' for {label}, "
+            f"skipping its {purpose}."
+        )
+        return None
+    if record_id not in existing_ids:
+        log.warning(
+            f"No provider model with id '{record_id}' ({label}), skipping its {purpose}."
+        )
+        return None
+    return record_id
+
+
+async def create_preconfigured_model_pricing() -> None:
+    """Loads init_provider_models.json and inserts the pricing of every listed model.
+
+    Pricing is read from each model's optional "pricing" object
+    ({"currency": ..., "input": ..., "cached_input": ..., "output": ...}, prices per 1M tokens)
+    and stored against the model's "id". Must run after create_preconfigured_models.
+    Models without pricing are skipped. Models without a valid id, without a currency or
+    whose id does not exist in provider_models are skipped with a warning. Existing pricing
+    is left untouched."""
+
+    data = _load_preconfigured_data(filename="init_provider_models.json")
+    if not data:
+        log.error(
+            "'init_provider_models.json' is empty or missing - no model pricing will be configured."
+        )
+        return
+    async with get_db_session_ctx() as session:
+        existing_ids = set(await session.scalars(select(ProviderModelSchema.id)))
+        for providers in data.values():
+            for provider_name, models in providers.items():
+                for model_id, model in models.items():
+                    pricing = model.get("pricing")
+                    if not pricing:
+                        continue
+                    label = f"model '{model_id}' of Provider '{provider_name}'"
+                    record_id = _existing_model_uuid(
+                        model, label, existing_ids, "pricing"
+                    )
+                    if record_id is None:
+                        continue
+                    currency = pricing.get("currency")
+                    if not currency:
+                        log.warning(f"Pricing of {label} has no currency, skipping.")
+                        continue
+                    try:
+                        await insert_model_pricing_by_model_id(
+                            model_id=record_id,
+                            session=session,
+                            currency_code=currency,
+                            input_m_tok=pricing.get("input"),
+                            cache_read_m_tok=pricing.get("cached_input"),
+                            output_m_tok=pricing.get("output"),
+                        )
+                    except ModelPricingConflictError as e:
                         log.info(f"{e}, skipping.")
 
 
@@ -440,26 +542,59 @@ async def create_preconfigured_mcps() -> None:
 
 
 async def create_preconfigured_model_sampling() -> None:
-    """Adds all preconfigured model sampling parameters to the ModelSamplingT table.
-    Only new (model, provider, parameter) combinations are added, existing entries are left untouched."""
+    """Loads init_provider_models.json and inserts the sampling parameters of every model.
 
-    data = _load_preconfigured_data(filename="configure_model_sampling.json")
+    Sampling is read from each model's optional "sampling" object
+    ({"supported": [...], "not_supported": [...]}, lists of parameter names such as
+    "temperature") and stored against the model's "id": names in "supported" are
+    inserted with is_supported=True, names in "not_supported" with is_supported=False.
+    Must run after create_preconfigured_models.
+
+    Models without sampling are skipped. Models without a valid id or whose id does not
+    exist in provider_models are skipped with a warning. A parameter listed as both
+    supported and not supported is ambiguous and skipped with a warning. Existing
+    sampling values are left untouched."""
+
+    data = _load_preconfigured_data(filename="init_provider_models.json")
     if not data:
         log.error(
-            "'configure_model_sampling.json' is empty or missing - no model sampling parameters will be configured."
+            "'init_provider_models.json' is empty or missing - no model sampling parameters will be configured."
         )
         return
     async with get_db_session_ctx() as session:
-        for provider, models in data.items():
-            for model in models:
-                for parameter, supported in model.get("capabilities", {}).items():
-                    try:
-                        await insert_model_sampling_record(
-                            session=session,
-                            name=model.get("name"),
-                            provider=provider,
-                            parameter=parameter,
-                            supported=supported,
+        existing_ids = set(await session.scalars(select(ProviderModelSchema.id)))
+        for providers in data.values():
+            for provider_name, models in providers.items():
+                for model_id, model in models.items():
+                    sampling = model.get("sampling")
+                    if not sampling:
+                        continue
+                    label = f"model '{model_id}' of Provider '{provider_name}'"
+                    record_id = _existing_model_uuid(
+                        model, label, existing_ids, "sampling parameters"
+                    )
+                    if record_id is None:
+                        continue
+                    supported = sampling.get("supported") or []
+                    not_supported = sampling.get("not_supported") or []
+                    ambiguous = set(supported) & set(not_supported)
+                    if ambiguous:
+                        log.warning(
+                            f"Sampling parameters {sorted(ambiguous)} of {label} are "
+                            "listed as both supported and not supported, skipping them."
                         )
-                    except ModelSamplingAlreadyExistsError as e:
-                        log.info(f"{e}, skipping.")
+                    values = [(name, True) for name in supported] + [
+                        (name, False) for name in not_supported
+                    ]
+                    for name, is_supported in values:
+                        if name in ambiguous:
+                            continue
+                        try:
+                            await insert_model_sampling_value_by_model_uuid(
+                                model_id=record_id,
+                                session=session,
+                                name=name,
+                                is_supported=is_supported,
+                            )
+                        except ModelSamplingValueConflictError as e:
+                            log.info(f"{e}, skipping.")

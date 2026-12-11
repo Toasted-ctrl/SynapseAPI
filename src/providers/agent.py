@@ -10,10 +10,13 @@ from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.errors import GraphBubbleUp
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, Interrupt
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.v1.inference.models import ClientToolCreate, ToolResultCreate
 from core.langfuse import langfuse_handler
 from core.logging import get_logger
+from database.message_run_content import insert_message_run_content
+from database.message_run_usage import insert_message_run_usage
 from providers.dataclasses import LangChainCon
 from providers.llm import build_llm
 from tools.client_tools import ClientToolCall, ClientToolResult, ClientToolsMiddleware
@@ -236,15 +239,23 @@ def _extract_content(token: Any) -> str:
 
 
 async def stream_agent(
+    session: AsyncSession,
     agent: CompiledStateGraph,
     agent_input: AgentInput,
     thread_id: uuid.UUID,
     user_id: uuid.UUID,
+    model_uuid: uuid.UUID
 ) -> AsyncGenerator[AgentEvent]:
 
     config = _run_config(thread_id=thread_id, user_id=user_id)
 
     log.debug(f"Stream agent config created for User '{user_id}'.")
+
+    run_id: uuid.UUID = await insert_message_run_content(
+        session=session,
+        thread_id=thread_id,
+        user_id=user_id
+    )
 
     # Accumulate usage deltas per message (AIMessageChunk usage is additive).
     usage_by_message: dict[str, dict] = {}
@@ -339,6 +350,17 @@ async def stream_agent(
         log.debug(f"Total output tokens: {output_tokens}")
         log.debug(f"Total tokens: {total_tokens}")
 
+        await insert_message_run_usage(
+            session=session,
+            input_token_count=new_input_tokens,
+            cache_read_token_count=cache_read,
+            output_token_count=output_tokens,
+            run_id=run_id,
+            thread_id=thread_id,
+            user_id=user_id,
+            model_uuid=model_uuid
+        )
+
 
 class AgentRunResult(TypedDict):
     messages: list[BaseMessage]
@@ -352,6 +374,7 @@ async def run_agent(
     thread_id: uuid.UUID,
     user_id: uuid.UUID,
 ) -> AgentRunResult:
+    # TODO: Add token usage count and cost logging.
     config = _run_config(thread_id=thread_id, user_id=user_id)
 
     log.debug(f"Run agent config created for User '{user_id}'.")

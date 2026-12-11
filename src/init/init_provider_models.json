@@ -2,323 +2,1113 @@
     "chat_completion": {
         "Melious": {
             "deepseek-v4-flash-0731": {
-                "name": "DeepSeek V4 Flash (0731)"
+                "id": "d13c0567-7b4b-4ffa-9a0b-e6f8689ae26c",
+                "name": "DeepSeek V4 Flash (0731)",
+                "is_active": false,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.1,
+                    "cached_input": 0.02,
+                    "output": 0.25
+                }
             },
             "deepseek-v4.1-flash": {
-                "name": "DeepSeek V4.1 Flash"
+                "id": "c7081e32-162c-46ab-aaba-08cad55d6552",
+                "name": "DeepSeek V4.1 Flash",
+                "is_active": false,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.2,
+                    "cached_input": 0.01,
+                    "output": 1.0
+                }
             },
             "deepseek-v4.1-flash-1017": {
-                "name": "DeepSeek V4.1 Flash (1017)"
+                "id": "2e51cc3d-533f-4d5b-b22a-1c9033d91bd1",
+                "name": "DeepSeek V4.1 Flash (1017)",
+                "is_active": true,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.3,
+                    "cached_input": 0.03,
+                    "output": 1.2
+                },
+                "sampling": {
+                    "supported": [
+                        "temperature",
+                        "top_p"
+                    ],
+                    "not_supported": [
+                        "top_k"
+                    ]
+                }
             },
             "gemma-4-31b": {
-                "name": "Gemma 4 31B"
+                "id": "f6b5c199-ee62-4ac0-ab59-ed793f354a72",
+                "name": "Gemma 4 31B",
+                "is_active": false,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.1,
+                    "cached_input": 0.02,
+                    "output": 0.3
+                }
             },
             "llama-3.3-70b-instruct": {
-                "name": "Llama 3.3 70B Instruct"
+                "id": "f255a543-8c87-42f8-af63-f12735e649d9",
+                "name": "Llama 3.3 70B Instruct",
+                "is_active": false,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.65,
+                    "cached_input": null,
+                    "output": 0.65
+                }
             },
             "mistral-small-3.2-24b-instruct": {
-                "name": "Mistral Small 3.2 24B Instruct"
+                "id": "1aa3984e-a494-4126-956b-4817972b754a",
+                "name": "Mistral Small 3.2 24B Instruct",
+                "is_active": false,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.1,
+                    "cached_input": null,
+                    "output": 0.3
+                }
             },
             "mistral-small-4-119b-instruct": {
-                "name": "Mistral Small 4 119B Instruct"
+                "id": "9059c216-8da9-4fc3-82dc-7289c5914a37",
+                "name": "Mistral Small 4 119B Instruct",
+                "is_active": false,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.2,
+                    "cached_input": null,
+                    "output": 0.7
+                }
             },
             "kimi-k2.6": {
-                "name": "Kimi K2.6"
+                "id": "c7347912-92ec-4a28-9473-99f8e58f9fdf",
+                "name": "Kimi K2.6",
+                "is_active": true,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 1.05,
+                    "cached_input": 0.16,
+                    "output": 4.65
+                }
             },
             "kimi-k2.7-code": {
-                "name": "Kimi K2.7 Code"
+                "id": "98139983-7765-47ac-9799-597c3b47a71f",
+                "name": "Kimi K2.7 Code",
+                "is_active": true,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.65,
+                    "cached_input": 0.15,
+                    "output": 3.4
+                }
             },
             "gpt-oss-120b": {
-                "name": "GPT-OSS 120B"
+                "id": "b354f588-ba7c-41df-ba3f-056fdd4a013d",
+                "name": "GPT-OSS 120B",
+                "is_active": true,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.09,
+                    "cached_input": null,
+                    "output": 0.5
+                }
             },
             "gpt-oss-20b": {
-                "name": "GPT-OSS 20B"
+                "id": "dd26fdad-e7eb-4d95-975d-2f77931580b7",
+                "name": "GPT-OSS 20B",
+                "is_active": false,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.05,
+                    "cached_input": null,
+                    "output": 0.18
+                }
             },
             "qwen3-coder-next": {
-                "name": "Qwen3 Coder Next"
+                "id": "340be95e-1499-4c15-8b25-1e9d3fac7eb1",
+                "name": "Qwen3 Coder Next",
+                "is_active": false,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.15,
+                    "cached_input": null,
+                    "output": 0.8
+                }
             },
             "qwen3.5-122b-a10b": {
-                "name": "Qwen3.5 122B A10B"
+                "id": "7935d3f3-5764-4cce-b2c3-c6ba61536862",
+                "name": "Qwen3.5 122B A10B",
+                "is_active": false,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.6,
+                    "cached_input": null,
+                    "output": 3.6
+                }
             },
             "qwen3.5-397b-a17b": {
-                "name": "Qwen3.5 397B A17B"
+                "id": "41af7935-a084-47cd-b922-bc1b3a548564",
+                "name": "Qwen3.5 397B A17B",
+                "is_active": true,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.6,
+                    "cached_input": null,
+                    "output": 3.6
+                }
             },
             "qwen3.5-9b": {
-                "name": "Qwen3.5 9B"
+                "id": "74d544bf-0369-448f-b890-bc163244fa04",
+                "name": "Qwen3.5 9B",
+                "is_active": false,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.1,
+                    "cached_input": null,
+                    "output": 0.2
+                }
             },
             "qwen3.6-27b": {
-                "name": "Qwen3.6 27B"
+                "id": "262dd39b-6a03-4037-87bb-33db4a42426b",
+                "name": "Qwen3.6 27B",
+                "is_active": false,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.5,
+                    "cached_input": null,
+                    "output": 3.1
+                }
             },
             "qwen3.8-max": {
-                "name": "Qwen3.8 Max"
-            },
-            "apertus-70b": {
-                "name": "Apertus 70B"
+                "id": "45f3e8fa-e246-4618-b825-d0cefcd0c305",
+                "name": "Qwen3.8 Max",
+                "is_active": true,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 2.45,
+                    "cached_input": 0.65,
+                    "output": 5.85
+                },
+                "sampling": {
+                    "supported": [
+                        "temperature",
+                        "top_k",
+                        "top_p"
+                    ],
+                    "not_supported": []
+                }
             },
             "glm-5.3": {
-                "name": "GLM-5.3"
+                "id": "268af62c-2d8c-4b8d-8523-d6459f324882",
+                "name": "GLM-5.3",
+                "is_active": false,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 1.0,
+                    "cached_input": 0.2,
+                    "output": 3.0
+                }
             },
             "glm-5.3-flash": {
-                "name": "GLM-5.3 Flash"
+                "id": "4c3ed348-557f-49bd-939c-fda6afe9e354",
+                "name": "GLM-5.3 Flash",
+                "is_active": false,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.1,
+                    "cached_input": 0.02,
+                    "output": 0.4
+                }
+            },
+            "kimi-k3.1-pro": {
+                "id": "81f0aba2-a836-4f7c-95e8-9a4bd3126746",
+                "name": "Kimi K3.1 Pro",
+                "is_active": true,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 2.0,
+                    "cached_input": 0.20,
+                    "output": 10.0
+                },
+                "sampling": {
+                    "supported": [],
+                    "not_supported": [
+                        "presence_penalty",
+                        "temperature",
+                        "top_p",
+                        "top_k",
+                        "temperature"
+                    ]
+                }
             }
         },
         "Anthropic": {
             "claude-opus-4-6": {
-                "name": "Claude Opus 4.6"
+                "id": "b762ef22-d50a-4d98-ac1b-83b4f04ce6ce",
+                "name": "Claude Opus 4.6",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 5,
+                    "cached_input": 0.5,
+                    "output": 25
+                }
             },
             "claude-opus-4-7": {
-                "name": "Claude Opus 4.7"
+                "id": "74d1366f-378e-42fd-9101-4da2067dffe8",
+                "name": "Claude Opus 4.7",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 5,
+                    "cached_input": 0.5,
+                    "output": 25
+                }
             },
             "claude-opus-4-8": {
-                "name": "Claude Opus 4.8"
+                "id": "925210a4-fbb3-4d84-8ffd-4f2ae5275851",
+                "name": "Claude Opus 4.8",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 5,
+                    "cached_input": 0.5,
+                    "output": 25
+                }
             },
             "claude-opus-5": {
-                "name": "Claude Opus 5"
+                "id": "203610dc-22ca-4729-ba78-0338048f08d0",
+                "name": "Claude Opus 5",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 5,
+                    "cached_input": 0.5,
+                    "output": 25
+                }
             },
             "claude-opus-5-5": {
-                "name": "Claude Opus 5.5"
+                "id": "e4d04e5c-bb2e-4ae1-808e-97650304e156",
+                "name": "Claude Opus 5.5",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 4,
+                    "cached_input": 0.2,
+                    "output": 20
+                }
             },
             "claude-sonnet-4-6": {
-                "name": "Claude Sonnet 4.6"
+                "id": "affe9faf-c314-4eaf-a619-d35e5c8af895",
+                "name": "Claude Sonnet 4.6",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 3,
+                    "cached_input": 0.3,
+                    "output": 15
+                }
             },
             "claude-sonnet-5": {
-                "name": "Claude Sonnet 5"
+                "id": "da9dab68-600f-4883-a285-6d4bc2d36778",
+                "name": "Claude Sonnet 5",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 2,
+                    "cached_input": 0.2,
+                    "output": 10
+                }
             },
             "claude-sonnet-5-5": {
-                "name": "Claude Sonnet 5.5"
+                "id": "2f166ba6-8653-4ace-85fe-df0ca22ce4e1",
+                "name": "Claude Sonnet 5.5",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 2,
+                    "cached_input": 0.1,
+                    "output": 10
+                }
             },
             "claude-haiku-5-5": {
-                "name": "Claude Haiku 5.5"
+                "id": "00caf4cd-b18e-48d4-93e3-8449d98f8976",
+                "name": "Claude Haiku 5.5",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.1,
+                    "cached_input": 0.01,
+                    "output": 0.5
+                }
             },
             "claude-fable-5": {
-                "name": "Claude Fable 5"
+                "id": "a343d166-af76-47e2-aa50-545169570a4f",
+                "name": "Claude Fable 5",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 10,
+                    "cached_input": 1.0,
+                    "output": 50
+                }
             },
             "claude-fable-5-1": {
-                "name": "Claude Fable 5.1"
+                "id": "e8278a66-59af-4427-8166-3ef1e1ba5f3d",
+                "name": "Claude Fable 5.1",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 10,
+                    "cached_input": 0.25,
+                    "output": 50
+                }
             },
             "claude-fable-5-2": {
-                "name": "Claude Fable 5.2"
+                "id": "321adeee-ef9d-4462-9cde-84fcd7c7a376",
+                "name": "Claude Fable 5.2",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 8,
+                    "cached_input": 0.2,
+                    "output": 40
+                }
             }
         },
         "OpenAI": {
             "gpt-6.2-astra": {
-                "name": "GPT-6.2 Astra"
+                "id": "0096a888-0f6e-496b-beeb-43520345ec4b",
+                "name": "GPT-6.2 Astra",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 8,
+                    "cached_input": 0.4,
+                    "output": 40
+                }
             },
             "gpt-6.2-sol": {
-                "name": "GPT-6.2 Sol"
+                "id": "fadc10b3-f612-4fb6-b6fe-e42b4f732161",
+                "name": "GPT-6.2 Sol",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 2,
+                    "cached_input": 0.1,
+                    "output": 10
+                }
             },
             "gpt-6.1-terra": {
-                "name": "GPT-6.1 Terra"
+                "id": "89038c12-bcea-46b1-bedf-13c8742a2b52",
+                "name": "GPT-6.1 Terra",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 1,
+                    "cached_input": 0.05,
+                    "output": 5
+                }
             },
             "gpt-6-astra": {
-                "name": "GPT-6 Astra"
+                "id": "9f192255-09ab-4d1c-9c89-ab50e7a673c3",
+                "name": "GPT-6 Astra",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 10,
+                    "cached_input": 1,
+                    "output": 50
+                }
             },
             "gpt-6-luna": {
-                "name": "GPT-6 Luna"
+                "id": "0289a9d9-b570-402c-89b1-36c6d357beb8",
+                "name": "GPT-6 Luna",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.1,
+                    "cached_input": 0.01,
+                    "output": 0.5
+                }
             },
             "gpt-5.6-sol": {
-                "name": "GPT-5.6 Sol"
+                "id": "2875c246-642e-4b89-90a0-05c065452406",
+                "name": "GPT-5.6 Sol",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 5,
+                    "cached_input": 0.5,
+                    "output": 30
+                }
             },
             "gpt-5.6-terra": {
-                "name": "GPT-5.6 Terra"
+                "id": "466bdd64-1263-46b4-ab4f-56717e7eed35",
+                "name": "GPT-5.6 Terra",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 2,
+                    "cached_input": 0.2,
+                    "output": 12
+                }
             },
             "gpt-5.6-luna": {
-                "name": "GPT-5.6 Luna"
+                "id": "70552d8a-26e4-488e-86fa-1f4c2e365af2",
+                "name": "GPT-5.6 Luna",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.2,
+                    "cached_input": 0.02,
+                    "output": 1.2
+                }
             },
             "gpt-5.5": {
-                "name": "GPT-5.5"
+                "id": "60c80c49-acd2-405a-bc8c-19491c5617ee",
+                "name": "GPT-5.5",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 5,
+                    "cached_input": 0.5,
+                    "output": 30
+                }
             },
             "gpt-5.5-pro": {
-                "name": "GPT-5.5 Pro"
+                "id": "92a2917f-a5d2-42e3-b74f-72c157dcc38f",
+                "name": "GPT-5.5 Pro",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 30,
+                    "cached_input": null,
+                    "output": 180
+                }
             },
             "gpt-5.4": {
-                "name": "GPT-5.4"
+                "id": "1b2a8f49-51e1-42e0-95fe-ed157f36eb98",
+                "name": "GPT-5.4",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 2.5,
+                    "cached_input": 0.25,
+                    "output": 15
+                }
             },
             "gpt-5.4-pro": {
-                "name": "GPT-5.4 Pro"
+                "id": "96e78742-704e-4d94-92f1-af32f7f3a913",
+                "name": "GPT-5.4 Pro",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 30,
+                    "cached_input": null,
+                    "output": 180
+                }
             },
             "gpt-5.4-mini": {
-                "name": "GPT-5.4 Mini"
+                "id": "f21b466e-b4a4-48f4-a471-5bf0e532840d",
+                "name": "GPT-5.4 Mini",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.75,
+                    "cached_input": 0.075,
+                    "output": 4.5
+                }
             },
             "gpt-5.4-nano": {
-                "name": "GPT-5.4 Nano"
+                "id": "20793b43-3315-4662-a954-7d70cad2404c",
+                "name": "GPT-5.4 Nano",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.2,
+                    "cached_input": 0.02,
+                    "output": 1.25
+                }
             },
             "gpt-5.3-codex": {
-                "name": "GPT-5.3 Codex"
+                "id": "d63fc9a7-c038-45a7-b93c-087ed8d0d408",
+                "name": "GPT-5.3 Codex",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 1.75,
+                    "cached_input": 0.175,
+                    "output": 14
+                }
             },
             "gpt-5.2": {
-                "name": "GPT-5.2"
+                "id": "1d51a2cc-1ddc-49fb-a4af-0898e0c2b45e",
+                "name": "GPT-5.2",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 1.75,
+                    "cached_input": 0.175,
+                    "output": 14
+                }
             },
             "gpt-5.2-pro": {
-                "name": "GPT-5.2 Pro"
+                "id": "5df4acf9-1305-4d93-ac65-1a4f2d64ea77",
+                "name": "GPT-5.2 Pro",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 21,
+                    "cached_input": null,
+                    "output": 168
+                }
             },
             "gpt-5.1": {
-                "name": "GPT-5.1"
+                "id": "450971a1-e9ac-4da3-a65e-4fc8df1cfef4",
+                "name": "GPT-5.1",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 1.25,
+                    "cached_input": 0.125,
+                    "output": 10
+                }
             },
             "gpt-5": {
-                "name": "GPT-5"
+                "id": "f6b6b6d3-ff5b-484f-8ce8-a18ff659e744",
+                "name": "GPT-5",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 1.25,
+                    "cached_input": 0.125,
+                    "output": 10
+                }
             },
             "gpt-5-mini": {
-                "name": "GPT-5 Mini"
+                "id": "c5198145-4583-481e-ba28-4c7f7a96f8c3",
+                "name": "GPT-5 Mini",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.25,
+                    "cached_input": 0.025,
+                    "output": 2
+                }
             },
             "gpt-5-nano": {
-                "name": "GPT-5 Nano"
+                "id": "df3b75a1-1033-4989-9678-2e21d8a67b1e",
+                "name": "GPT-5 Nano",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.05,
+                    "cached_input": 0.005,
+                    "output": 0.4
+                }
             },
             "gpt-5-pro": {
-                "name": "GPT-5 Pro"
+                "id": "00144c3a-6117-479c-9151-d43a90e4c493",
+                "name": "GPT-5 Pro",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 15,
+                    "cached_input": null,
+                    "output": 120
+                }
             },
             "o3": {
-                "name": "o3"
+                "id": "39a0d5af-a2e8-4163-9dff-2528bddacd53",
+                "name": "o3",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 2,
+                    "cached_input": 0.5,
+                    "output": 8
+                }
             },
             "gpt-4o": {
-                "name": "GPT-4o"
+                "id": "b6d36f62-fea4-466b-ba04-0ca7502a7d24",
+                "name": "GPT-4o",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 2.5,
+                    "cached_input": 1.25,
+                    "output": 10
+                }
             },
             "gpt-4o-mini": {
-                "name": "GPT-4o Mini"
+                "id": "f51a4076-774f-4683-b675-da0bb09b84ac",
+                "name": "GPT-4o Mini",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.15,
+                    "cached_input": 0.075,
+                    "output": 0.6
+                }
             }
         },
         "Z.ai": {
             "glm-4.7": {
-                "name": "GLM-4.7"
+                "id": "d0c07a6a-c358-4a46-8214-f75d910deb40",
+                "name": "GLM-4.7",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.6,
+                    "cached_input": 0.11,
+                    "output": 2.2
+                }
             },
             "glm-5": {
-                "name": "GLM-5"
+                "id": "3056da35-67f5-4be7-9792-d798bab4db7f",
+                "name": "GLM-5",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 1,
+                    "cached_input": 0.2,
+                    "output": 3.2
+                }
             },
             "glm-5.1": {
-                "name": "GLM-5.1"
+                "id": "ca43ca24-ba43-4872-8aa3-673e516705e6",
+                "name": "GLM-5.1",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 1.4,
+                    "cached_input": 0.26,
+                    "output": 4.4
+                }
             },
             "glm-5.2": {
-                "name": "GLM-5.2"
+                "id": "fdabd235-de94-4a1c-a2d6-2bde987c7ba0",
+                "name": "GLM-5.2",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 1.4,
+                    "cached_input": 0.26,
+                    "output": 4.4
+                }
             },
             "glm-5.3": {
-                "name": "GLM-5.3"
+                "id": "68e519c6-d480-4162-aec6-77982f3cc60e",
+                "name": "GLM-5.3",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 1.4,
+                    "cached_input": 0.26,
+                    "output": 4.4
+                },
+                "sampling": {
+                    "supported": [
+                        "temperature",
+                        "top_k",
+                        "top_p"
+                    ],
+                    "not_supported": []
+                }
             },
             "glm-5.3-flash": {
-                "name": "GLM-5.3 Flash"
+                "id": "25cbf3a7-921d-4331-a1fb-fc47d345f8d2",
+                "name": "GLM-5.3 Flash",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.15,
+                    "cached_input": 0.03,
+                    "output": 0.5
+                }
             },
             "glm-5.3-flashx": {
-                "name": "GLM-5.3 FlashX"
+                "id": "59b893d3-e7ee-4533-b8bd-f43e222175f1",
+                "name": "GLM-5.3 FlashX",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.37,
+                    "cached_input": 0.075,
+                    "output": 1.25
+                }
             },
             "glm-5.3-flashx-legal": {
-                "name": "GLM-5.3 FlashX Legal"
+                "id": "10463ba6-3e5b-4fdc-898c-8b9338a120ae",
+                "name": "GLM-5.3 FlashX Legal",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.37,
+                    "cached_input": 0.075,
+                    "output": 1.25
+                }
             },
             "glm-5.4": {
-                "name": "GLM-5.4"
+                "id": "16d5ebc8-1b14-445e-bc60-8c99c9970654",
+                "name": "GLM-5.4",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 1.4,
+                    "cached_input": 0.26,
+                    "output": 4.4
+                }
             }
         },
         "Mistral": {
-            "mistral-medium-3-5": {
-                "name": "Mistral Medium 3.5"
-            },
-            "mistral-medium-3": {
-                "name": "Mistral Medium 3"
-            },
-            "mistral-medium-latest": {
-                "name": "Mistral Medium (Latest)"
-            },
             "mistral-small-2603": {
-                "name": "Mistral Small (2603)"
+                "id": "aefd0a6b-0926-4108-974e-c608dac66949",
+                "name": "Mistral Small (2603)",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.15,
+                    "cached_input": null,
+                    "output": 0.6
+                }
             },
             "mistral-small-latest": {
-                "name": "Mistral Small (Latest)"
-            },
-            "mistral-large-2512": {
-                "name": "Mistral Large (2512)"
+                "id": "ffd21729-c238-4b16-b59b-67ba4cb16a7c",
+                "name": "Mistral Small (Latest)",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.15,
+                    "cached_input": null,
+                    "output": 0.6
+                }
             },
             "mistral-large-latest": {
-                "name": "Mistral Large (Latest)"
+                "id": "7a9c8f22-c1af-4328-975c-eef4601106c7",
+                "name": "Mistral Large (Latest)",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.7,
+                    "cached_input": 0.07,
+                    "output": 2.1
+                }
             },
             "mistral-large-4": {
-                "name": "Mistral Large 4"
+                "id": "44de93ce-9734-464c-a348-fe0953c2fe75",
+                "name": "Mistral Large 4",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.7,
+                    "cached_input": 0.07,
+                    "output": 2.1
+                }
             },
             "mistral-large-4-0": {
-                "name": "Mistral Large 4.0"
-            },
-            "codestral-2508": {
-                "name": "Codestral (2508)"
-            },
-            "codestral-latest": {
-                "name": "Codestral (Latest)"
+                "id": "de101f9d-4fa6-4de9-a941-542f22a89ccb",
+                "name": "Mistral Large 4.0",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.7,
+                    "cached_input": 0.07,
+                    "output": 2.1
+                }
             }
         },
         "Google": {
-            "gemini-4-argon": {
-                "name": "Gemini 4 Argon"
-            },
             "gemini-4-carbon": {
-                "name": "Gemini 4 Carbon"
+                "id": "ce9320ae-f70f-4949-b89e-691fc1ac6f15",
+                "name": "Gemini 4 Carbon",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 4,
+                    "cached_input": 0.2,
+                    "output": 20
+                }
             },
             "gemini-4-hydrogen": {
-                "name": "Gemini 4 Hydrogen"
+                "id": "7bad8a99-524e-4ce6-b6f2-8417424e438a",
+                "name": "Gemini 4 Hydrogen",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 1.5,
+                    "cached_input": 0.075,
+                    "output": 7.5
+                }
             },
             "gemini-4-neon": {
-                "name": "Gemini 4 Neon"
+                "id": "9a33d0a6-05d8-4b53-97b5-37baabc9da78",
+                "name": "Gemini 4 Neon",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 3,
+                    "cached_input": 0.15,
+                    "output": 15
+                }
             },
             "gemini-3.8-flash": {
-                "name": "Gemini 3.8 Flash"
+                "id": "1e1dec88-a3af-46e1-a757-db9ffd348e78",
+                "name": "Gemini 3.8 Flash",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.75,
+                    "cached_input": 0.075,
+                    "output": 3.75
+                }
             },
             "gemini-3.6-flash": {
-                "name": "Gemini 3.6 Flash"
+                "id": "e939e336-242c-4108-a98d-715633116335",
+                "name": "Gemini 3.6 Flash",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.75,
+                    "cached_input": 0.075,
+                    "output": 3.75
+                }
             }
         },
         "Lyceum Technology": {
             "deepseek/deepseek-v4.1-flash": {
-                "name": "DeepSeek V4.1 Flash"
+                "id": "3167e4c9-3176-4e5b-b0a7-935b36702cc6",
+                "name": "DeepSeek V4.1 Flash",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.33,
+                    "cached_input": 0.033,
+                    "output": 1.3
+                }
             },
             "qwen/qwen3.8-2.4t-a95b": {
-                "name": "Qwen3.8 2.4T A95B"
+                "id": "36f7b5e4-faa3-42dc-a0df-48b708277ddf",
+                "name": "Qwen3.8 2.4T A95B",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 2.5,
+                    "cached_input": 0.63,
+                    "output": 6
+                }
             },
             "moonshotai/kimi-k2.7-code": {
-                "name": "Kimi K2.7 Code"
+                "id": "11c7d406-764c-4cb3-b2a9-7a01b0bb19ad",
+                "name": "Kimi K2.7 Code",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 1.25,
+                    "cached_input": 0.31,
+                    "output": 4.5
+                }
             },
             "moonshotai/kimi-k3.1-pro": {
-                "name": "Kimi K3.1 Pro"
+                "id": "72a3af2e-589a-4b53-aea8-1ae64b5b37df",
+                "name": "Kimi K3.1 Pro",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 2,
+                    "cached_input": 0.2,
+                    "output": 10
+                }
             },
             "z-ai/glm-5.3": {
-                "name": "GLM-5.3"
+                "id": "4889ea71-b13e-413b-9d7d-65b2383f7526",
+                "name": "GLM-5.3",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 1.4,
+                    "cached_input": 0.26,
+                    "output": 4.4
+                }
             },
             "z-ai/glm-5.3-flash": {
-                "name": "GLM-5.3 Flash"
+                "id": "de602fe2-0254-480c-a50f-8e3cb87ba113",
+                "name": "GLM-5.3 Flash",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.2,
+                    "cached_input": 0.05,
+                    "output": 0.5
+                }
             },
             "minimax/minimax-m3": {
-                "name": "MiniMax M3"
+                "id": "70a06b72-b500-413a-b595-a9a39bed230b",
+                "name": "MiniMax M3",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": null,
+                    "cached_input": null,
+                    "output": null
+                }
             }
         },
         "Fireworks AI": {
             "accounts/fireworks/models/kimi-k3p1-pro": {
-                "name": "Kimi K3.1 Pro"
+                "id": "be890e56-a9b4-43b3-8c0e-23d3ab5a2491",
+                "name": "Kimi K3.1 Pro",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 2,
+                    "cached_input": 0.2,
+                    "output": 10
+                }
             },
             "accounts/fireworks/models/deepseek-v4p1-flash": {
-                "name": "DeepSeek V4.1 Flash"
+                "id": "62c95855-c930-4f92-96cd-650961368016",
+                "name": "DeepSeek V4.1 Flash",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.3,
+                    "cached_input": 0.006,
+                    "output": 1.2
+                }
             },
             "accounts/fireworks/models/deepseek-v4p1-flash-1017": {
-                "name": "DeepSeek V4.1 Flash (1017)"
+                "id": "74c97f04-7340-4202-9cff-c01bf1485c00",
+                "name": "DeepSeek V4.1 Flash (1017)",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.3,
+                    "cached_input": 0.006,
+                    "output": 1.2
+                }
             },
             "accounts/fireworks/models/ember-1": {
-                "name": "Ember 1"
+                "id": "063886b1-89db-4053-a37f-8f44e794c7ee",
+                "name": "Ember 1",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 3,
+                    "cached_input": 0.3,
+                    "output": 15
+                }
             },
             "accounts/fireworks/models/minimax-m3p1-flash": {
-                "name": "MiniMax M3.1 Flash"
+                "id": "6e8297c9-b5d9-49da-84f1-503fb9e0d761",
+                "name": "MiniMax M3.1 Flash",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.15,
+                    "cached_input": 0.015,
+                    "output": 0.6
+                }
             },
             "accounts/fireworks/models/glm-5p3-flash": {
-                "name": "GLM-5.3 Flash"
+                "id": "97703270-6805-487b-8a2f-5cfa6c1f0b7c",
+                "name": "GLM-5.3 Flash",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.15,
+                    "cached_input": 0.03,
+                    "output": 0.5
+                }
             },
             "accounts/fireworks/models/glm-5p3": {
-                "name": "GLM-5.3"
+                "id": "184d00f0-4e64-444f-9f07-6bc80cd0f486",
+                "name": "GLM-5.3",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 1.4,
+                    "cached_input": 0.26,
+                    "output": 4.4
+                }
             },
             "accounts/fireworks/models/muse-spark-open": {
-                "name": "Muse Spark Open"
+                "id": "570edb40-720a-48cb-ab8e-1494eb1e6dfa",
+                "name": "Muse Spark Open",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 1.25,
+                    "cached_input": 0.15,
+                    "output": 4.25
+                }
             }
         },
         "Grok / xAI": {
             "grok-4.5": {
-                "name": "Grok 4.5"
+                "id": "b12a6698-9252-4706-ae05-8478235c3967",
+                "name": "Grok 4.5",
+                "is_active": false,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 2,
+                    "cached_input": 0.3,
+                    "output": 6
+                }
             },
             "grok-4.6": {
-                "name": "Grok 4.6"
+                "id": "f883a980-aea6-4250-9347-4380d7ea541e",
+                "name": "Grok 4.6",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 2,
+                    "cached_input": 0.5,
+                    "output": 6
+                }
             },
             "grok-4.7": {
-                "name": "Grok 4.7"
+                "id": "e4bc7939-0202-4315-853c-f36c1281257e",
+                "name": "Grok 4.7",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 2,
+                    "cached_input": 0.5,
+                    "output": 6
+                }
+            }
+        },
+        "MiniMax": {
+            "MiniMax-M4": {
+                "id": "e1cebfff-c35b-4da8-b483-b05aed5c9dd8",
+                "name": "MiniMax M4",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.8,
+                    "cached_input": 0.05,
+                    "output": 3.1
+                }
+            },
+            "MiniMax-M3.1-Flash": {
+                "id": "2176b97a-cad2-45a6-b37f-d3ce77b35221",
+                "name": "MiniMax M3.1 Flash",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.15,
+                    "cached_input": 0.015,
+                    "output": 0.6
+                }
             }
         }
     },
@@ -326,33 +1116,105 @@
     "vector_embedding": {
         "Melious": {
             "bge-m3": {
-                "name": "BGE M3"
+                "id": "075d91b2-aa7b-4130-b601-a0a1fde63969",
+                "name": "BGE M3",
+                "is_active": true,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.01,
+                    "cached_input": null,
+                    "output": null
+                }
             },
             "bge-multilingual-gemma2": {
-                "name": "BGE Multilingual Gemma2"
+                "id": "80d46eb2-c59d-40cf-ad9f-db8cc2b80390",
+                "name": "BGE Multilingual Gemma2",
+                "is_active": true,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.01,
+                    "cached_input": null,
+                    "output": null
+                }
             },
             "multilingual-e5-large": {
-                "name": "Multilingual E5 Large"
+                "id": "59774eca-26aa-4132-87d2-dde1ec42921c",
+                "name": "Multilingual E5 Large",
+                "is_active": true,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.03,
+                    "cached_input": null,
+                    "output": null
+                }
             },
             "multilingual-e5-large-instruct": {
-                "name": "Multilingual E5 Large Instruct"
+                "id": "ef7f8bf9-bf0b-4a9b-ac6b-e3de9e22989e",
+                "name": "Multilingual E5 Large Instruct",
+                "is_active": true,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.03,
+                    "cached_input": null,
+                    "output": null
+                }
             },
             "qwen3-embedding-8b": {
-                "name": "Qwen3 Embedding 8B"
+                "id": "d56241d7-fe23-4d3e-a604-6cca30d3323d",
+                "name": "Qwen3 Embedding 8B",
+                "is_active": true,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.01,
+                    "cached_input": null,
+                    "output": null
+                }
             }
         },
         "Mistral": {
             "mistral-embed-2312": {
-                "name": "Mistral Embed (2312)"
+                "id": "55eb19fe-6db3-4437-88d6-14a97b5f627b",
+                "name": "Mistral Embed (2312)",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.1,
+                    "cached_input": null,
+                    "output": null
+                }
             },
             "mistral-embed": {
-                "name": "Mistral Embed"
+                "id": "bd201028-78cf-4352-bde9-c4b189881449",
+                "name": "Mistral Embed",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.1,
+                    "cached_input": null,
+                    "output": null
+                }
             },
             "codestral-embed-2505": {
-                "name": "Codestral Embed (2505)"
+                "id": "c91d9173-2d9c-4f54-87e7-c0603f7045f1",
+                "name": "Codestral Embed (2505)",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.15,
+                    "cached_input": null,
+                    "output": null
+                }
             },
             "codestral-embed": {
-                "name": "Codestral Embed"
+                "id": "1bbdf7b6-7ee2-4ff0-a57a-183f865d956a",
+                "name": "Codestral Embed",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 0.15,
+                    "cached_input": null,
+                    "output": null
+                }
             }
         }
     },
@@ -362,10 +1224,26 @@
     "system_one": {
         "Melious": {
             "clef-flash": {
-                "name": "Clef Flash"
+                "id": "e1e46c2c-1b88-4d21-9b30-c37ad562db66",
+                "name": "Clef Flash",
+                "is_active": true,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.03,
+                    "cached_input": null,
+                    "output": null
+                }
             },
             "clef": {
-                "name": "Clef"
+                "id": "c00fecef-d846-4e1f-96c1-bd4cb8409355",
+                "name": "Clef",
+                "is_active": true,
+                "pricing": {
+                    "currency": "EUR",
+                    "input": 0.2,
+                    "cached_input": null,
+                    "output": null
+                }
             }
         }
     }

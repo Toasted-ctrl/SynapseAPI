@@ -16,9 +16,9 @@ from api.v1.playground.models import (
     DecisionAgentConfigurationRead,
 )
 from core.logging import get_logger
-from database.mcps import get_active_mcps_by_ids
 from security.encryption import decrypt, encrypt
 
+from .mcps import get_active_mcps_by_ids
 from .schemas.agent_configurations import AgentConfigurationSchema
 from .schemas.agent_sharing import AgentSharingSchema
 

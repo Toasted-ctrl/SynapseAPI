@@ -12,6 +12,7 @@ from database.models import (
     delete_provider_model,
     insert_provider_model,
     select_active_models_for_provider,
+    select_provider_model_uuid_by_model_id,
     select_provider_models,
     update_provider_model,
 )
@@ -148,6 +149,36 @@ class TestInsertProviderModel:
         assert session.added[0].is_active is False
         assert result.is_active is False
 
+    async def test_generates_id_when_not_given(self):
+        session = make_session(scalar=["Anthropic"], execute=[None])
+
+        await insert_provider_model(session=session, **self.KWARGS)
+
+        # Only the Provider lookup: no ID collision check without a given ID.
+        session.scalar.assert_awaited_once()
+        assert isinstance(session.added[0].id, uuid.UUID)
+
+    async def test_inserts_with_given_id(self):
+        model_uuid = uuid.uuid4()
+        session = make_session(scalar=["Anthropic", None], execute=[None])
+
+        result = await insert_provider_model(
+            session=session, id=model_uuid, **self.KWARGS
+        )
+
+        assert session.added[0].id == model_uuid
+        assert result.id == model_uuid
+        assert params(session.scalar.await_args) == [model_uuid]
+
+    async def test_raises_when_given_id_taken(self):
+        model_uuid = uuid.uuid4()
+        session = make_session(scalar=["Anthropic", "gpt-5.5"], execute=[None])
+
+        with pytest.raises(ProviderModelExistsError, match=str(model_uuid)):
+            await insert_provider_model(session=session, id=model_uuid, **self.KWARGS)
+
+        assert session.added == []
+
     async def test_raises_when_provider_missing(self):
         session = make_session(scalar=[None])
 
@@ -265,3 +296,44 @@ class TestDeleteProviderModel:
             await delete_provider_model(session=session, id=uuid.uuid4())
 
         session.delete.assert_not_awaited()
+
+
+class TestSelectProviderModelUuidByModelId:
+    async def test_returns_model_uuid(self):
+        model_uuid = uuid.uuid4()
+        session = make_session(execute=[PROVIDER_ID, model_uuid])
+
+        result = await select_provider_model_uuid_by_model_id(
+            session=session, provider_name="Anthropic", model_id="claude-opus-5-5"
+        )
+
+        assert result == model_uuid
+
+    async def test_filters_on_provider_and_model_id(self):
+        session = make_session(execute=[PROVIDER_ID, uuid.uuid4()])
+
+        await select_provider_model_uuid_by_model_id(
+            session=session, provider_name="Anthropic", model_id="claude-opus-5-5"
+        )
+
+        provider_call, model_call = session.execute.await_args_list
+        assert params(provider_call) == ["Anthropic"]
+        assert params(model_call) == [PROVIDER_ID, "claude-opus-5-5"]
+
+    async def test_raises_when_provider_missing(self):
+        session = make_session(execute=[None])
+
+        with pytest.raises(ProviderNotFoundError, match="Anthropic"):
+            await select_provider_model_uuid_by_model_id(
+                session=session, provider_name="Anthropic", model_id="claude-opus-5-5"
+            )
+
+        session.execute.assert_awaited_once()
+
+    async def test_raises_when_model_missing(self):
+        session = make_session(execute=[PROVIDER_ID, None])
+
+        with pytest.raises(ProviderModelNotFoundError, match="claude-opus-5-5"):
+            await select_provider_model_uuid_by_model_id(
+                session=session, provider_name="Anthropic", model_id="claude-opus-5-5"
+            )

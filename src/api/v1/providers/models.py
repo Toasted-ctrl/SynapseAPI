@@ -26,9 +26,9 @@ class ProviderModelsRead(BaseModel):
 
 
 class ModelSamplingParameters(BaseModel):
-    temperature: bool
-    top_k: bool
-    top_p: bool
+    temperature: bool = False
+    top_k: bool = False
+    top_p: bool = False
 
 
 class ModelSamplingRead(BaseModel):

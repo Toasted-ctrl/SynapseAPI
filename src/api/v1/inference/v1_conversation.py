@@ -16,7 +16,12 @@ from core.config import config
 from core.logging import get_logger
 from core.model_types import ModelType
 from database.agent import AgentNotFoundError, get_agent_configuration
-from database.message_threads import verify_or_get_thread_id
+from database.message_threads import (
+    ThreadNotFoundError,
+    insert_message_thread,
+    select_message_thread_by_thread_id,
+)
+from database.models import select_provider_model_uuid_by_model_id
 from database.providers import (
     ProviderConfiguration,
     UserProviderRegistry,
@@ -155,6 +160,21 @@ async def _resolve_agent_input(
         )
 
 
+async def _resolve_thread_id(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    thread_id: uuid.UUID | None = None,
+) -> uuid.UUID:
+    if not thread_id:
+        return await insert_message_thread(session=session, user_id=user_id)
+    try:
+        return await select_message_thread_by_thread_id(
+            session=session, thread_id=thread_id, user_id=user_id
+        )
+    except ThreadNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
+
+
 @router.post(
     "/inference/conversation",
     tags=["Inference / Conversation"],
@@ -184,7 +204,7 @@ async def conversation(
             model_type=ModelType.CHAT_COMPLETION,
         )
 
-        thread_id: uuid.UUID = await verify_or_get_thread_id(
+        thread_id: uuid.UUID = await _resolve_thread_id(
             session=session, user_id=user.id, thread_id=payload.thread_id
         )
 
@@ -267,8 +287,12 @@ async def conversation_stream(
             model_type=ModelType.CHAT_COMPLETION,
         )
 
-        thread_id: uuid.UUID = await verify_or_get_thread_id(
+        thread_id: uuid.UUID = await _resolve_thread_id(
             session=session, user_id=user.id, thread_id=payload.thread_id
+        )
+
+        model_uuid: uuid.UUID = await select_provider_model_uuid_by_model_id(
+            session=session, provider_name=payload.model.provider, model_id=payload.model.name
         )
 
         tools = await get_agent_tools(
@@ -313,10 +337,12 @@ async def conversation_stream(
                     )
 
                     async for event in stream_agent(
+                        session=session,
                         agent=agent,
                         agent_input=agent_input,
                         thread_id=thread_id,
                         user_id=user.id,
+                        model_uuid=model_uuid
                     ):
                         yield f"data: {json.dumps(_serialize_event(event=event))}\n\n"
 

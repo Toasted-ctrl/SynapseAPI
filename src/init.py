@@ -9,6 +9,7 @@ from init.create_tables import create_tables
 from init.preconfigurations import (
     create_preconfigured_application_clients,
     create_preconfigured_mcps,
+    create_preconfigured_model_pricing,
     create_preconfigured_model_sampling,
     create_preconfigured_models,
     create_preconfigured_providers,
@@ -33,7 +34,6 @@ CREATE_PRECONFIGURED_VECTOR_STORES = True
 CREATE_PRECONFIGURED_VECTOR_STORE_COLLECTIONS = True
 CREATE_PRECONFIGURED_MODELS = True
 CREATE_PRECONFIGURED_MCPS = True
-CREATE_PRECONFIGURED_MODEL_SAMPLING = True
 
 log = get_logger()
 
@@ -83,16 +83,20 @@ async def main() -> None:
         await create_preconfigured_vector_store_collections()
 
     if CREATE_PRECONFIGURED_MODELS:
-        print("\n---- STARTING ADDITION OF PROVIDER MODELS ----\n")
+        print("\n---- STARTING ADDITION OF MODELS TO ProviderModelSchema ----\n")
         await create_preconfigured_models()
+        print(
+            "\n---- STARTING ADDITION OF MODEL PRICING TO ProviderModelPricingSchema ----\n"
+        )
+        await create_preconfigured_model_pricing()
+        print(
+            "\n---- STARTING ADDITION OF MODEL SAMPLING TO ProviderModelSamplingSchema ----\n"
+        )
+        await create_preconfigured_model_sampling()
 
     if CREATE_PRECONFIGURED_MCPS:
         print("\n---- ADDING MCPS TO MCPSchema ----\n")
         await create_preconfigured_mcps()
-
-    if CREATE_PRECONFIGURED_MODEL_SAMPLING:
-        print("\n---- ADDING MODEL SAMPLING PARAMETERS TO MODELSAMPLINGT ----\n")
-        await create_preconfigured_model_sampling()
 
     await async_engine.dispose()
 

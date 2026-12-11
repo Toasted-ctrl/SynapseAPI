@@ -7,11 +7,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
-from database.audit import set_audit_admin
-from database.providers import ProviderNotFoundError
-from database.schemas.model_sampling import ModelSamplingT
-from database.schemas.models import ProviderModelSchema
-from database.schemas.providers import ProviderSchema
+
+from .audit import set_audit_admin
+from .providers import ProviderNotFoundError, select_provider_id_by_provider_name
+from .schemas.models import ProviderModelSchema
+from .schemas.providers import ProviderSchema
 
 log = get_logger()
 
@@ -24,12 +24,6 @@ class ProviderModelExistsError(ValueError):
 
 class ProviderModelNotFoundError(ValueError):
     """Raised when a ProviderModel with the given ID does not exist."""
-
-    pass
-
-
-class ModelSamplingAlreadyExistsError(ValueError):
-    """Raised when a ModelSampling entry with the same (name, provider, parameter) already exists."""
 
     pass
 
@@ -133,14 +127,18 @@ async def insert_provider_model(
     name: str,
     is_active: bool = True,
     created_by: UUID | None = None,
+    id: UUID | None = None,
 ) -> ProviderModelRecord:
     """Allows a model on a Provider.
     created_by is the ID of the Admin adding the model, None when added by the system
     (e.g. init scripts); the database role is recorded either way.
+    id pins the record's ID (e.g. init scripts keeping IDs stable across environments);
+    a new one is generated when None.
 
     Raises:
         ProviderNotFoundError: If the Provider does not exist.
-        ProviderModelExistsError: If the Provider already has a model with this model_id.
+        ProviderModelExistsError: If the Provider already has a model with this model_id,
+            or a model with the given id already exists.
     """
     provider_name = await session.scalar(
         select(ProviderSchema.name).where(ProviderSchema.id == provider_id)
@@ -160,7 +158,16 @@ async def insert_provider_model(
             f"Model '{model_id}' already exists for Provider '{provider_name}' "
             f"with expertise '{existing.expertise}'"
         )
+    if id is not None:
+        taken_by = await session.scalar(
+            select(ProviderModelSchema.model_id).where(ProviderModelSchema.id == id)
+        )
+        if taken_by is not None:
+            raise ProviderModelExistsError(
+                f"Model ID {id} is already used by model '{taken_by}'"
+            )
     model = ProviderModelSchema(
+        **({"id": id} if id is not None else {}),
         provider_id=provider_id,
         expertise=expertise,
         model_id=model_id,
@@ -234,74 +241,34 @@ async def delete_provider_model(session: AsyncSession, id: UUID) -> ProviderMode
     return record
 
 
-@dataclass(frozen=True)
-class ModelSamplingRecord:
-    """Represents a model sampling configuration.
+async def select_provider_model_uuid_by_model_id(
+    session: AsyncSession, provider_name: str, model_id: str
+) -> UUID:
+    """Returns the ID of the ProviderModel matching a Provider name and model_id.
 
-    Attributes:
-        name: The name of the model.
-        provider: The provider of the model.
-        parameter: The sampling parameter (e.g., temperature, top_p).
-        supported: Whether the parameter is supported.
-    """
-
-    name: str
-    provider: str
-    parameter: str
-    supported: bool
-
-
-async def insert_model_sampling_record(
-    session: AsyncSession,
-    name: str,
-    provider: str,
-    parameter: str,
-    supported: bool = True,
-) -> ModelSamplingRecord:
-    """Insert a new model sampling configuration record to the database.
+    The lookup ignores is_active, so it also finds models that are disabled.
 
     Args:
-        session: The async database session.
-        name: The name of the model.
-        provider: The provider of the model.
-        parameter: The sampling parameter (e.g., temperature, top_p, top_k).
-        supported: Whether the parameter is supported (default: True).
-
-    Returns:
-        ModelSamplingRecord: The created model sampling configuration.
+        provider_name: Name of the Provider (e.g. "Anthropic").
+        model_id: The model ID as used by the Provider's API (e.g. "claude-opus-5-5").
 
     Raises:
-        ModelSamplingAlreadyExistsError: If a configuration with the same
-            (name, provider, parameter) combination already exists.
+        ProviderNotFoundError: If no Provider with this name exists.
+        ProviderModelNotFoundError: If the Provider has no model with this model_id.
     """
-    existing = (
+    provider_id = await select_provider_id_by_provider_name(
+        session=session, name=provider_name
+    )
+    model_uuid = (
         await session.execute(
-            select(ModelSamplingT).where(
-                ModelSamplingT.name == name,
-                ModelSamplingT.provider == provider,
-                ModelSamplingT.parameter == parameter,
+            select(ProviderModelSchema.id).where(
+                ProviderModelSchema.provider_id == provider_id,
+                ProviderModelSchema.model_id == model_id,
             )
         )
     ).scalar_one_or_none()
-    if existing:
-        raise ModelSamplingAlreadyExistsError(
-            f"ModelSampling entry for model '{name}' ({provider}), parameter: {parameter} already exists"
+    if model_uuid is None:
+        raise ProviderModelNotFoundError(
+            f"Could not find Model '{model_id}' for Provider '{provider_name}'"
         )
-    sampling = ModelSamplingT(
-        name=name,
-        provider=provider,
-        parameter=parameter,
-        supported=supported,
-    )
-    session.add(sampling)
-    await session.flush()
-    await session.refresh(sampling)
-    log.info(
-        f"Adding sampling parameter '{parameter}' for model '{name}' ({provider})."
-    )
-    return ModelSamplingRecord(
-        name=sampling.name,
-        provider=sampling.provider,
-        parameter=sampling.parameter,
-        supported=sampling.supported,
-    )
+    return model_uuid

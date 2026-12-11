@@ -1,4 +1,4 @@
-from dataclasses import asdict
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi_cache.decorator import cache
@@ -7,12 +7,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from auth.user import authenticate_user
 from core.cache import cache_key_builder
 from core.logging import get_logger
-from database.model_sampling import ModelSampling, get_model_sampling_settings
+from database.model_sampling import select_model_sampling_values_by_model_uuid
+from database.models import (
+    ProviderModelNotFoundError,
+    select_provider_model_uuid_by_model_id,
+)
+from database.providers import ProviderNotFoundError
 from database.session import get_db_session
 from database.user import UserIdentity
 from providers.models import get_all_models
 
-from .models import ModelSamplingRead, ProviderModelsRead
+from .models import ModelSamplingParameters, ModelSamplingRead, ProviderModelsRead
 
 log = get_logger()
 
@@ -56,9 +61,17 @@ async def get_model_sampling(
     model_name: str,
     session: AsyncSession = Depends(get_db_session),
 ) -> ModelSamplingRead:
-    sampling: ModelSampling = await get_model_sampling_settings(
-        session=session, provider_name=provider_name, model_name=model_name
+    try:
+        model_uuid: UUID = await select_provider_model_uuid_by_model_id(
+            session=session, provider_name=provider_name, model_id=model_name
+        )
+    except (ProviderNotFoundError, ProviderModelNotFoundError) as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
+    sampling = await select_model_sampling_values_by_model_uuid(
+        session=session, model_uuid=model_uuid
     )
     return ModelSamplingRead(
-        provider=provider_name, model=model_name, sampling=asdict(sampling)
+        provider=provider_name,
+        model=model_name,
+        sampling=ModelSamplingParameters(**sampling),
     )

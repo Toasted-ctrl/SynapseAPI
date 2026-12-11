@@ -17,7 +17,7 @@
 > One self-hostable API for many LLM providers, with agents, memory, RAG and tools built in.
 
 > [!NOTE]
-> This document was last reviewed on 2026-12-02.
+> This document was last reviewed on 2026-12-11.
 
 SynapseAPI is a lightweight gateway that sits between your apps and the LLM providers you use. Your apps talk to a single, unified API, and SynapseAPI handles the rest: authentication, provider keys, agents, tool use, and retrieval over your own documents. It is designed to run comfortably on low-end, self-hosted hardware.
 
@@ -38,6 +38,10 @@ Every client authenticates with an API key. There are three client types:
 - Users can bring their own API keys for third-party providers.
 - Local Ollama instances can be added as a provider.
 
+**Usage & Cost Tracking**
+- Token usage (input, cached input and output) is recorded for every streamed conversation run.
+- Each run's cost is calculated from per-model pricing (price per 1M tokens), which is preconfigured for the supported models.
+
 **Agents**
 - Create, update and delete reusable agents with their own model, sampling parameters, system prompt and tools.
 - Create, update and delete decision agents that answer a set of choice, score and noul questions about a given state, using System One models.
@@ -54,8 +58,9 @@ Every client authenticates with an API key. There are three client types:
 
 **Administration**
 - Admins can register and remove models for each expertise (chat completion, translation, vector embedding, System One) through the API.
-- Admins can register and remove MCP servers.
+- Admins can list, register, update (including enable/disable) and remove MCP servers.
 - Admins can list, register and remove providers, including internal ones such as self-hosted Ollama instances.
+- Changes to models, model pricing, sampling parameters and MCP servers are audit-logged: the database records when each change was made, which database role made it and which admin made it.
 
 ## Supported LLM Providers
 Every provider listed here has been tested and verified with a personally obtained API key.
@@ -142,15 +147,14 @@ All endpoints are prefixed with `/api/v1`. Full interactive documentation is ava
 | Health       | `GET /root`, `GET /status`                                                | Service info and health check                   |
 | Admin        | `GET, POST /admin/models`, `PATCH, DELETE /admin/models/{id}`             | List, allow, enable/disable or remove models per Provider (Admin only) |
 | Admin        | `GET, POST, DELETE /admin/providers`                                      | List, register, or remove providers (Admin only) |
-| Admin        | `POST, DELETE /admin/tools/mcp`                                           | Register or remove MCP servers (Admin only)     |
+| Admin        | `GET, POST, DELETE /admin/tools/mcp`, `PATCH /admin/tools/mcp/{mcp_id}`   | List (including disabled), register, update or remove MCP servers (Admin only) |
 
 ## Roadmap
 
 ### Short Term
 - [ ] Add reranker to Vector Search.
-
-### Long Term
-- [ ] Log conversation IDs and history in a conversation table.
+- [ ] Record token usage and cost for non-streamed conversations.
+- [ ] Convert non-USD model pricing (e.g. EUR) to USD when calculating cost.
 
 ## Contributing
 PRs are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, linting, and code conventions. For security issues, please see [SECURITY.md](SECURITY.md).

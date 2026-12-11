@@ -18,6 +18,7 @@ from database.providers import (
     get_provider_config,
     get_provider_record_by_name,
     insert_provider_record,
+    select_provider_id_by_provider_name,
 )
 from database.schemas.providers import ProviderSchema
 from database.user_keys import ProviderAPIKey
@@ -568,3 +569,23 @@ class TestGetProviderRecordByName:
 
         with pytest.raises(ProviderNotFoundError, match="'Grok / xAI' does not exist"):
             await get_provider_record_by_name(name="Grok / xAI", session=session)
+
+
+@pytest.mark.asyncio
+class TestSelectProviderIdByProviderName:
+    async def test_returns_provider_id(self):
+        provider_id = uuid.uuid4()
+        session = make_session(execute=[provider_id])
+
+        result = await select_provider_id_by_provider_name(
+            session=session, name="Anthropic"
+        )
+
+        assert result == provider_id
+        assert params(session.execute.await_args) == ["Anthropic"]
+
+    async def test_raises_when_missing(self):
+        session = make_session(execute=[None])
+
+        with pytest.raises(ProviderNotFoundError, match="Anthropic"):
+            await select_provider_id_by_provider_name(session=session, name="Anthropic")

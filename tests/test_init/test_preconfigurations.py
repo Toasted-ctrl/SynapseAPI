@@ -7,7 +7,9 @@ import pytest
 
 import init.preconfigurations as pre
 from database.client import ClientType
+from database.model_sampling import ModelSamplingValueConflictError
 from database.models import ProviderModelExistsError
+from database.pricing import ModelPricingConflictError
 from database.providers import ProviderExistsError, ProviderNotFoundError
 from init.preconfigurations import _parse_user_client_type
 
@@ -188,6 +190,54 @@ class TestCreatePreconfiguredModels:
 
         assert db.insert.await_args.kwargs["name"] == "glm-5.3"
 
+    async def test_passes_id_and_is_active(self, db):
+        model_uuid = uuid.uuid4()
+        db.set_data(
+            {
+                "chat_completion": {
+                    "Melious": {
+                        "glm-5.3": {
+                            "id": str(model_uuid),
+                            "name": "GLM-5.3",
+                            "is_active": False,
+                        }
+                    }
+                }
+            }
+        )
+
+        await pre.create_preconfigured_models()
+
+        kwargs = db.insert.await_args.kwargs
+        assert kwargs["id"] == model_uuid
+        assert kwargs["is_active"] is False
+
+    async def test_id_and_is_active_default_when_missing(self, db):
+        db.set_data({"chat_completion": {"Melious": {"glm-5.3": {"name": "GLM-5.3"}}}})
+
+        await pre.create_preconfigured_models()
+
+        kwargs = db.insert.await_args.kwargs
+        assert kwargs["id"] is None
+        assert kwargs["is_active"] is True
+
+    @pytest.mark.parametrize("bad_id", ["not-a-uuid", 123])
+    async def test_invalid_id_is_skipped(self, db, bad_id):
+        db.set_data(
+            {
+                "chat_completion": {
+                    "Melious": {
+                        "bad": {"id": bad_id, "name": "Bad"},
+                        "glm-5.3": {"name": "GLM-5.3"},
+                    }
+                }
+            }
+        )
+
+        await pre.create_preconfigured_models()
+
+        assert [c.kwargs["model_id"] for c in db.insert.await_args_list] == ["glm-5.3"]
+
     async def test_existing_model_is_skipped(self, db):
         db.insert.side_effect = [ProviderModelExistsError("exists"), None]
         db.set_data(
@@ -203,5 +253,189 @@ class TestCreatePreconfiguredModels:
         monkeypatch.setattr(pre, "_load_preconfigured_data", load)
 
         await pre.create_preconfigured_models()
+
+        load.assert_called_once_with(filename="init_provider_models.json")
+
+
+PRICING = {"currency": "EUR", "input": 0.2, "cached_input": 0.01, "output": 1.0}
+
+
+@pytest.mark.asyncio
+class TestCreatePreconfiguredModelPricing:
+    @pytest.fixture
+    def db(self, seed, monkeypatch):
+        existing = {uuid.uuid4(), uuid.uuid4()}
+        seed.session.scalars = AsyncMock(return_value=iter(existing))
+        insert = AsyncMock()
+        monkeypatch.setattr(pre, "insert_model_pricing_by_model_id", insert)
+        return SimpleNamespace(
+            ids=sorted(existing, key=str), insert=insert, set_data=seed.set_data
+        )
+
+    def _models(self, **models):
+        return {"chat_completion": {"Melious": models}}
+
+    async def test_inserts_pricing_by_model_uuid(self, db):
+        model_uuid = db.ids[0]
+        db.set_data(self._models(a={"id": str(model_uuid), "pricing": PRICING}))
+
+        await pre.create_preconfigured_model_pricing()
+
+        kwargs = db.insert.await_args.kwargs
+        assert kwargs["model_id"] == model_uuid
+        assert kwargs["currency_code"] == "EUR"
+        assert kwargs["input_m_tok"] == 0.2
+        assert kwargs["cache_read_m_tok"] == 0.01
+        assert kwargs["output_m_tok"] == 1.0
+
+    async def test_null_prices_are_passed_as_none(self, db):
+        pricing = {**PRICING, "cached_input": None}
+        db.set_data(self._models(a={"id": str(db.ids[0]), "pricing": pricing}))
+
+        await pre.create_preconfigured_model_pricing()
+
+        assert db.insert.await_args.kwargs["cache_read_m_tok"] is None
+
+    @pytest.mark.parametrize(
+        "model",
+        [
+            {"name": "no pricing"},
+            {"pricing": PRICING},
+            {"id": "not-a-uuid", "pricing": PRICING},
+            {"id": str(uuid.uuid4()), "pricing": PRICING},
+        ],
+        ids=["no-pricing", "no-id", "invalid-id", "unknown-id"],
+    )
+    async def test_model_is_skipped(self, db, model):
+        db.set_data(
+            self._models(bad=model, good={"id": str(db.ids[0]), "pricing": PRICING})
+        )
+
+        await pre.create_preconfigured_model_pricing()
+
+        assert [c.kwargs["model_id"] for c in db.insert.await_args_list] == [db.ids[0]]
+
+    async def test_missing_currency_is_skipped(self, db):
+        pricing = {k: v for k, v in PRICING.items() if k != "currency"}
+        db.set_data(self._models(a={"id": str(db.ids[0]), "pricing": pricing}))
+
+        await pre.create_preconfigured_model_pricing()
+
+        db.insert.assert_not_awaited()
+
+    async def test_existing_pricing_is_skipped(self, db):
+        db.insert.side_effect = [ModelPricingConflictError("exists"), None]
+        db.set_data(
+            self._models(
+                a={"id": str(db.ids[0]), "pricing": PRICING},
+                b={"id": str(db.ids[1]), "pricing": PRICING},
+            )
+        )
+
+        await pre.create_preconfigured_model_pricing()
+
+        assert db.insert.await_count == 2
+
+    async def test_reads_init_provider_models_file(self, seed, monkeypatch):
+        load = MagicMock(return_value={})
+        monkeypatch.setattr(pre, "_load_preconfigured_data", load)
+
+        await pre.create_preconfigured_model_pricing()
+
+        load.assert_called_once_with(filename="init_provider_models.json")
+
+
+SAMPLING = {"supported": ["temperature", "top_p"], "not_supported": ["top_k"]}
+
+
+@pytest.mark.asyncio
+class TestCreatePreconfiguredModelSampling:
+    @pytest.fixture
+    def db(self, seed, monkeypatch):
+        existing = {uuid.uuid4(), uuid.uuid4()}
+        seed.session.scalars = AsyncMock(return_value=iter(existing))
+        insert = AsyncMock()
+        monkeypatch.setattr(pre, "insert_model_sampling_value_by_model_uuid", insert)
+        return SimpleNamespace(
+            ids=sorted(existing, key=str), insert=insert, set_data=seed.set_data
+        )
+
+    def _models(self, **models):
+        return {"chat_completion": {"Melious": models}}
+
+    def _inserted(self, db):
+        return [
+            (c.kwargs["model_id"], c.kwargs["name"], c.kwargs["is_supported"])
+            for c in db.insert.await_args_list
+        ]
+
+    async def test_inserts_supported_and_not_supported_by_model_uuid(self, db):
+        model_uuid = db.ids[0]
+        db.set_data(self._models(a={"id": str(model_uuid), "sampling": SAMPLING}))
+
+        await pre.create_preconfigured_model_sampling()
+
+        assert self._inserted(db) == [
+            (model_uuid, "temperature", True),
+            (model_uuid, "top_p", True),
+            (model_uuid, "top_k", False),
+        ]
+
+    @pytest.mark.parametrize(
+        "sampling",
+        [
+            {"supported": ["temperature"], "not_supported": []},
+            {"supported": ["temperature"]},
+            {"supported": ["temperature"], "not_supported": None},
+        ],
+        ids=["empty-list", "missing-key", "null"],
+    )
+    async def test_empty_or_missing_lists_are_tolerated(self, db, sampling):
+        db.set_data(self._models(a={"id": str(db.ids[0]), "sampling": sampling}))
+
+        await pre.create_preconfigured_model_sampling()
+
+        assert self._inserted(db) == [(db.ids[0], "temperature", True)]
+
+    @pytest.mark.parametrize(
+        "model",
+        [
+            {"name": "no sampling"},
+            {"id": "x", "sampling": {}},
+            {"sampling": SAMPLING},
+            {"id": "not-a-uuid", "sampling": SAMPLING},
+            {"id": str(uuid.uuid4()), "sampling": SAMPLING},
+        ],
+        ids=["no-sampling", "empty-sampling", "no-id", "invalid-id", "unknown-id"],
+    )
+    async def test_model_is_skipped(self, db, model):
+        good = {"id": str(db.ids[0]), "sampling": {"supported": ["temperature"]}}
+        db.set_data(self._models(bad=model, good=good))
+
+        await pre.create_preconfigured_model_sampling()
+
+        assert self._inserted(db) == [(db.ids[0], "temperature", True)]
+
+    async def test_parameter_in_both_lists_is_skipped(self, db):
+        sampling = {"supported": ["temperature", "top_k"], "not_supported": ["top_k"]}
+        db.set_data(self._models(a={"id": str(db.ids[0]), "sampling": sampling}))
+
+        await pre.create_preconfigured_model_sampling()
+
+        assert self._inserted(db) == [(db.ids[0], "temperature", True)]
+
+    async def test_existing_value_is_skipped(self, db):
+        db.insert.side_effect = [ModelSamplingValueConflictError("exists"), None, None]
+        db.set_data(self._models(a={"id": str(db.ids[0]), "sampling": SAMPLING}))
+
+        await pre.create_preconfigured_model_sampling()
+
+        assert db.insert.await_count == 3
+
+    async def test_reads_init_provider_models_file(self, seed, monkeypatch):
+        load = MagicMock(return_value={})
+        monkeypatch.setattr(pre, "_load_preconfigured_data", load)
+
+        await pre.create_preconfigured_model_sampling()
 
         load.assert_called_once_with(filename="init_provider_models.json")
