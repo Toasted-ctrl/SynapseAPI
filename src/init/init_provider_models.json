@@ -658,6 +658,17 @@
                     "cached_input": 0.075,
                     "output": 0.6
                 }
+            },
+            "gpt-6.3-astra": {
+                "id": "fa6dc09d-1ef0-4232-85f6-a2ba3d558bbd",
+                "name": "GPT-6.3 Astra",
+                "is_active": true,
+                "pricing": {
+                    "currency": "USD",
+                    "input": 8.0,
+                    "cached_input": 0.40,
+                    "output": 40.0
+                }
             }
         },
         "Z.ai": {
