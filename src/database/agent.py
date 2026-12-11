@@ -144,13 +144,13 @@ async def _flush_or_name_taken(session: AsyncSession, name: str) -> None:
         raise
 
 
-async def _get_agent_row(
+async def _select_owned_agent_row(
     session: AsyncSession,
     user_id: UUID,
     agent_id: UUID,
     agent_type: AgentType,
-) -> AgentConfigurationSchema:
-    agent = (
+) -> AgentConfigurationSchema | None:
+    return (
         await session.execute(
             select(AgentConfigurationSchema).where(
                 AgentConfigurationSchema.id == agent_id,
@@ -159,6 +159,17 @@ async def _get_agent_row(
             )
         )
     ).scalar_one_or_none()
+
+
+async def _get_agent_row(
+    session: AsyncSession,
+    user_id: UUID,
+    agent_id: UUID,
+    agent_type: AgentType,
+) -> AgentConfigurationSchema:
+    agent = await _select_owned_agent_row(
+        session=session, user_id=user_id, agent_id=agent_id, agent_type=agent_type
+    )
     if not agent:
         log.debug(
             f"Could not locate '{agent_type}' agent with id '{agent_id}' for user '{user_id}'"
@@ -193,6 +204,27 @@ async def _get_agent_row_shared_with_user(
         )
         raise AgentNotFoundError(f"Could not locate agent with id '{agent_id}'")
     return agent
+
+
+async def _get_agent_row_owned_by_or_shared_with_user(
+    session: AsyncSession,
+    user_id: UUID,
+    agent_id: UUID,
+    agent_type: AgentType,
+) -> AgentConfigurationSchema:
+    """Returns the agent if the user owns it, or else if it's shared with them.
+
+    Not owning it is the normal case for shared agents, so only a miss on both is
+    logged (by the shared lookup).
+    """
+    agent = await _select_owned_agent_row(
+        session=session, user_id=user_id, agent_id=agent_id, agent_type=agent_type
+    )
+    if agent:
+        return agent
+    return await _get_agent_row_shared_with_user(
+        session=session, user_id=user_id, agent_id=agent_id, agent_type=agent_type
+    )
 
 
 async def _ensure_name_available(
@@ -273,20 +305,12 @@ async def get_agent_configuration(
     session: AsyncSession, user_id: UUID, agent_id: UUID
 ) -> AgentConfigurationRead:
     """Fetches a Conversational agent configuration owned by or shared with the user."""
-    try:
-        agent = await _get_agent_row(
-            session=session,
-            user_id=user_id,
-            agent_id=agent_id,
-            agent_type=AgentType.CONVERSATIONAL,
-        )
-    except AgentNotFoundError:
-        agent = await _get_agent_row_shared_with_user(
-            session=session,
-            user_id=user_id,
-            agent_id=agent_id,
-            agent_type=AgentType.CONVERSATIONAL,
-        )
+    agent = await _get_agent_row_owned_by_or_shared_with_user(
+        session=session,
+        user_id=user_id,
+        agent_id=agent_id,
+        agent_type=AgentType.CONVERSATIONAL,
+    )
     # Check encryption status from raw settings BEFORE decryption
     is_encrypted = agent.settings.get("__encrypted__", False)
     return _to_configuration(agent, is_encrypted=is_encrypted)
@@ -339,20 +363,12 @@ async def get_decision_agent_configuration(
     session: AsyncSession, user_id: UUID, agent_id: UUID
 ) -> DecisionAgentConfigurationRead:
     """Fetches a Decision agent configuration owned by or shared with the user."""
-    try:
-        agent = await _get_agent_row(
-            session=session,
-            user_id=user_id,
-            agent_id=agent_id,
-            agent_type=AgentType.DECISION,
-        )
-    except AgentNotFoundError:
-        agent = await _get_agent_row_shared_with_user(
-            session=session,
-            user_id=user_id,
-            agent_id=agent_id,
-            agent_type=AgentType.DECISION,
-        )
+    agent = await _get_agent_row_owned_by_or_shared_with_user(
+        session=session,
+        user_id=user_id,
+        agent_id=agent_id,
+        agent_type=AgentType.DECISION,
+    )
     return _to_decision_configuration(agent)
 
 

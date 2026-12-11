@@ -1,5 +1,6 @@
 import json
 import uuid
+from unittest.mock import patch
 
 import pytest
 from db_helpers import make_session, params, row
@@ -381,6 +382,36 @@ class TestGetAgentConfiguration:
             await get_agent_configuration(
                 session=session, user_id=uuid.uuid4(), agent_id=uuid.uuid4()
             )
+
+    async def test_shared_agent_does_not_log_owned_miss(self):
+        agent = agent_row(
+            id=uuid.uuid4(), name="helper", settings=stored_settings(make_config())
+        )
+        # Not owned by the user, but shared with them
+        session = make_session(execute=[None, agent])
+
+        with patch("database.agent.log") as log:
+            result = await get_agent_configuration(
+                session=session, user_id=uuid.uuid4(), agent_id=agent.id
+            )
+
+        assert result.id == agent.id
+        messages = [c.args[0] for c in log.debug.call_args_list]
+        assert not [m for m in messages if "Could not locate" in m]
+
+    async def test_logs_once_when_neither_owned_nor_shared(self):
+        session = make_session(execute=[None, None])
+
+        with (
+            patch("database.agent.log") as log,
+            pytest.raises(AgentNotFoundError),
+        ):
+            await get_agent_configuration(
+                session=session, user_id=uuid.uuid4(), agent_id=uuid.uuid4()
+            )
+
+        messages = [c.args[0] for c in log.debug.call_args_list]
+        assert len([m for m in messages if "Could not locate" in m]) == 1
 
 
 @pytest.mark.asyncio
