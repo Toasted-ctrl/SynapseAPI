@@ -244,7 +244,7 @@ async def stream_agent(
     agent_input: AgentInput,
     thread_id: uuid.UUID,
     user_id: uuid.UUID,
-    model_uuid: uuid.UUID
+    model_uuid: uuid.UUID,
 ) -> AsyncGenerator[AgentEvent]:
 
     config = _run_config(thread_id=thread_id, user_id=user_id)
@@ -252,9 +252,7 @@ async def stream_agent(
     log.debug(f"Stream agent config created for User '{user_id}'.")
 
     run_id: uuid.UUID = await insert_message_run_content(
-        session=session,
-        thread_id=thread_id,
-        user_id=user_id
+        session=session, thread_id=thread_id, user_id=user_id
     )
 
     # Accumulate usage deltas per message (AIMessageChunk usage is additive).
@@ -358,7 +356,7 @@ async def stream_agent(
             run_id=run_id,
             thread_id=thread_id,
             user_id=user_id,
-            model_uuid=model_uuid
+            model_uuid=model_uuid,
         )
 
 

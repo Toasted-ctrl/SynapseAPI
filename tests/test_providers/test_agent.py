@@ -187,8 +187,32 @@ class TestClientToolRun:
         agent = _build_agent(_mixed_tool_call_replies(), [])
         thread_id, user_id = uuid.uuid4(), uuid.uuid4()
 
+        session, model_uuid, run_id = AsyncMock(), uuid.uuid4(), uuid.uuid4()
+
         agent_input = await build_agent_input(agent, thread_id, "hi", None)
-        events = [e async for e in stream_agent(agent, agent_input, thread_id, user_id)]
+        with (
+            patch(
+                "providers.agent.insert_message_run_content",
+                AsyncMock(return_value=run_id),
+            ) as insert_content,
+            patch(
+                "providers.agent.insert_message_run_usage", AsyncMock()
+            ) as insert_usage,
+        ):
+            events = [
+                e
+                async for e in stream_agent(
+                    session, agent, agent_input, thread_id, user_id, model_uuid
+                )
+            ]
+
+        # The run and its token usage are recorded, even when the run pauses
+        insert_content.assert_awaited_once_with(
+            session=session, thread_id=thread_id, user_id=user_id
+        )
+        insert_usage.assert_awaited_once()
+        assert insert_usage.await_args.kwargs["run_id"] == run_id
+        assert insert_usage.await_args.kwargs["model_uuid"] == model_uuid
 
         requests = [e for e in events if e["type"] == "tool_request"]
         assert requests == [

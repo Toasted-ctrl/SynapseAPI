@@ -292,7 +292,9 @@ async def conversation_stream(
         )
 
         model_uuid: uuid.UUID = await select_provider_model_uuid_by_model_id(
-            session=session, provider_name=payload.model.provider, model_id=payload.model.name
+            session=session,
+            provider_name=settings.model.provider,
+            model_id=settings.model.name,
         )
 
         tools = await get_agent_tools(
@@ -342,7 +344,7 @@ async def conversation_stream(
                         agent_input=agent_input,
                         thread_id=thread_id,
                         user_id=user.id,
-                        model_uuid=model_uuid
+                        model_uuid=model_uuid,
                     ):
                         yield f"data: {json.dumps(_serialize_event(event=event))}\n\n"
 
