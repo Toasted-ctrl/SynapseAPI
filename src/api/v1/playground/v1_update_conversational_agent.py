@@ -7,6 +7,7 @@ from auth.user import authenticate_user
 from database.agent import (
     AgentNameTakenError,
     AgentNotFoundError,
+    AgentReferenceError,
     update_agent_configuration,
 )
 from database.session import get_db_session
@@ -41,5 +42,10 @@ async def update_conversational_agent(
     except AgentNotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Unable to update agent '{agent_id}': {e!s}",
+        )
+    except AgentReferenceError as e:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Unable to update agent '{agent_id}': {e!s}",
         )

@@ -38,7 +38,7 @@ async def select_user_admin_record_by_user_id(
         NoAdminError: If the User is not registered as Admin.
     """
 
-    # Primary key on AdministratorSchema.user_id, only .scalar_one_or_non() required.
+    # Primary key on AdministratorSchema.user_id, only .scalar_one_or_none() required.
     a = (
         await session.execute(
             select(AdministratorSchema).where(AdministratorSchema.user_id == user_id)

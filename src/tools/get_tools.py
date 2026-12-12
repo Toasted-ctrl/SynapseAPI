@@ -4,7 +4,7 @@ from langchain_core.tools import BaseTool
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
-from database.providers import UserProviderRegistry
+from database.provider_configurations import ProviderKeyRegistry
 
 from .mcp_tools import get_mcp_tools
 from .search_vs import get_vs_search_tool
@@ -25,7 +25,7 @@ async def get_agent_tools(
     user_vs_memories: bool,
     user_vs_skills: bool,
     user_id: uuid.UUID,
-    pr: UserProviderRegistry,
+    pr: ProviderKeyRegistry,
 ) -> list[BaseTool]:
     """Collects all tools required by the User for the Agent invocation."""
     log.debug("Collecting Agent tools ...")

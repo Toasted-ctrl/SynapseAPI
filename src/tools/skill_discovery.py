@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
-from database.providers import UserProviderRegistry
+from database.provider_configurations import ProviderKeyRegistry
 from database.user_skills import SkillDescription, get_user_skill_by_skill_id
 from database.vector_store import VectorStoreConfig, get_vector_store_settings
 from vs.get_vs import get_vector_store
@@ -27,7 +27,7 @@ class VSSkillSearchInput(BaseModel):
 
 
 async def get_user_skill_discovery_tool(
-    session: AsyncSession, user_id: uuid.UUID, scope: str, pr: UserProviderRegistry
+    session: AsyncSession, user_id: uuid.UUID, scope: str, pr: ProviderKeyRegistry
 ) -> StructuredTool:
     """Skill discovery search tool. Will return the most relevent skills set by the User."""
     log.debug(f"Creating User Skill Discovery tool for user '{user_id}'.")

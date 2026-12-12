@@ -1,7 +1,7 @@
 # Security
 
 > [!NOTE]
-> This document was last reviewed on 2026-12-02.
+> This document was last reviewed on 2026-12-12.
 
 ## Authentication
 This API supports authentication via:
@@ -24,9 +24,11 @@ The following fields are encrypted at rest (the encryption key is only known to 
 - First Name
 - Last name
 - Email
-- User provided API keys
 - Agent configurations
 - Skills
+
+### Providers
+- Provider API keys (configured by an admin and shared by all users; only the first 10 characters are stored in plain text, for identification)
 
 ### Messages
 - Checkpointer (blob storage)
@@ -35,7 +37,7 @@ The following fields are encrypted at rest (the encryption key is only known to 
 - Stored messages
 
 ## Data Sharing
-All information is processed locally and is **not** shared with third parties, with one exception: message completion requests and model queries are sent to the relevant external AI provider (e.g., Anthropic) using a User's own provided API keys. Requests to external AI Providers using a personal API key may be logged by the Provider.
+All information is processed locally and is **not** shared with third parties, with one exception: message completion requests and model queries are sent to the relevant external AI provider (e.g., Anthropic) using the Provider API key configured by an admin. Requests to external AI Providers may be logged by the Provider.
 The User's message history is encrypted at rest.
 
 ## MCP

@@ -1,0 +1,163 @@
+import uuid
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+import pytest
+from db_helpers import make_session, params, row
+
+from database.schemas.user_spend_limit import UserSpendLimitSchema
+from database.user_usage_spend import (
+    UserSpendLimit,
+    UserSpendLimitConflictError,
+    UserSpendSummary,
+    insert_user_spend_limit_by_user_id,
+    select_user_spend_limit_by_user_id,
+    select_user_spend_within_period,
+)
+
+USER_ID = uuid.uuid4()
+OTHER_USER_ID = uuid.uuid4()
+FROM_DATE = datetime(2025, 1, 1, tzinfo=UTC)
+TO_DATE = FROM_DATE + timedelta(days=30)
+
+pytestmark = pytest.mark.asyncio
+
+
+class TestSelectUserSpendWithinPeriod:
+    async def test_returns_summed_total_for_period(self):
+        session = make_session(scalar=[Decimal("12.34")])
+
+        result = await select_user_spend_within_period(
+            session=session, from_date=FROM_DATE, to_date=TO_DATE, user_id=USER_ID
+        )
+
+        assert result == UserSpendSummary(
+            user_id=USER_ID,
+            from_date=FROM_DATE,
+            to_date=TO_DATE,
+            total_spend_usd=Decimal("12.34"),
+        )
+
+    async def test_returns_zero_when_no_runs_in_period(self):
+        session = make_session(scalar=[None])
+
+        result = await select_user_spend_within_period(
+            session=session, from_date=FROM_DATE, to_date=TO_DATE, user_id=USER_ID
+        )
+
+        assert result.total_spend_usd == Decimal("0")
+
+    async def test_filters_by_user_and_half_open_date_range(self):
+        session = make_session(scalar=[Decimal("1.00")])
+
+        await select_user_spend_within_period(
+            session=session, from_date=FROM_DATE, to_date=TO_DATE, user_id=USER_ID
+        )
+
+        bound = params(session.scalar.call_args)
+        assert USER_ID in bound
+        assert FROM_DATE in bound
+        assert TO_DATE in bound
+        assert OTHER_USER_ID not in bound
+
+
+class TestInsertUserSpendLimitByUserId:
+    async def test_inserts_and_returns_spend_limit(self):
+        session = make_session(execute=[None])
+
+        result = await insert_user_spend_limit_by_user_id(
+            session=session,
+            user_id=USER_ID,
+            spend_limit_usd=Decimal("100.50"),
+            has_limit=True,
+        )
+
+        assert result == UserSpendLimit(
+            user_id=USER_ID, has_limit=True, spend_limit_usd=Decimal("100.50")
+        )
+        [added] = session.added
+        assert isinstance(added, UserSpendLimitSchema)
+        assert added.user_id == USER_ID
+        assert added.has_limit is True
+        assert added.spend_limit_usd == Decimal("100.50")
+        session.flush.assert_awaited_once()
+        session.refresh.assert_awaited_once_with(added)
+
+    async def test_supports_unlimited_limit(self):
+        session = make_session(execute=[None])
+
+        result = await insert_user_spend_limit_by_user_id(
+            session=session,
+            user_id=USER_ID,
+            spend_limit_usd=Decimal("0"),
+            has_limit=False,
+        )
+
+        assert result.has_limit is False
+        [added] = session.added
+        assert added.has_limit is False
+
+    async def test_raises_conflict_when_limit_already_exists(self):
+        existing = row(user_id=USER_ID, has_limit=True, spend_limit_usd=Decimal("10"))
+        session = make_session(execute=[existing])
+
+        with pytest.raises(UserSpendLimitConflictError, match=str(USER_ID)):
+            await insert_user_spend_limit_by_user_id(
+                session=session,
+                user_id=USER_ID,
+                spend_limit_usd=Decimal("200"),
+                has_limit=True,
+            )
+
+        session.add.assert_not_called()
+        session.flush.assert_not_awaited()
+
+    async def test_existence_check_filters_by_user_id(self):
+        session = make_session(execute=[None])
+
+        await insert_user_spend_limit_by_user_id(
+            session=session,
+            user_id=USER_ID,
+            spend_limit_usd=Decimal("1"),
+            has_limit=True,
+        )
+
+        assert USER_ID in params(session.execute.call_args)
+        assert OTHER_USER_ID not in params(session.execute.call_args)
+
+
+class TestSelectUserSpendLimitByUserId:
+    async def test_returns_existing_limit_without_inserting(self):
+        existing = row(user_id=USER_ID, has_limit=False, spend_limit_usd=Decimal("25"))
+        session = make_session(execute=[existing])
+
+        result = await select_user_spend_limit_by_user_id(
+            session=session, user_id=USER_ID
+        )
+
+        assert result == UserSpendLimit(
+            user_id=USER_ID, has_limit=False, spend_limit_usd=Decimal("25")
+        )
+        session.add.assert_not_called()
+
+    async def test_returns_restricted_zero_limit_without_inserting_when_missing(self):
+        session = make_session(execute=[None])
+
+        result = await select_user_spend_limit_by_user_id(
+            session=session, user_id=USER_ID
+        )
+
+        assert result == UserSpendLimit(
+            user_id=USER_ID, has_limit=True, spend_limit_usd=Decimal("0")
+        )
+        session.add.assert_not_called()
+        session.flush.assert_not_awaited()
+        session.execute.assert_awaited_once()
+
+    async def test_select_filters_by_user_id(self):
+        session = make_session(execute=[None])
+
+        await select_user_spend_limit_by_user_id(session=session, user_id=USER_ID)
+
+        assert USER_ID in params(session.execute.call_args)
+        assert OTHER_USER_ID not in params(session.execute.call_args)

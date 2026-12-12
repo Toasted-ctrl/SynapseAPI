@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
-from database.providers import UserProviderRegistry
+from database.provider_configurations import ProviderKeyRegistry
 from database.vector_store import VectorStoreConfig, get_vector_store_settings
 from vs.get_vs import get_vector_store
 from vs.search import search_docs_similarity
@@ -24,7 +24,7 @@ class VSSearchToolInput(BaseModel):
 
 
 async def get_vs_search_tool(
-    session: AsyncSession, user_id: uuid.UUID, scope: str, pr: UserProviderRegistry
+    session: AsyncSession, user_id: uuid.UUID, scope: str, pr: ProviderKeyRegistry
 ) -> StructuredTool:
     """Vector Store search tool factory.
     The user_id and scope are set by the API, not the LLM."""

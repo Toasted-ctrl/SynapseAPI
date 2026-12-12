@@ -21,42 +21,51 @@ def build_llm(
     encrypted_api_key: str | None,
     max_output_tokens: int | None = None,
     stop_sequence: list[str] | None = None,
+    use_responses_api: bool = False,
 ) -> BaseChatModel:
-    """Construct the correct LangChain chat model for the given provider."""
+    """Construct the correct LangChain chat model for the given provider.
+
+    use_responses_api only applies to ChatOpenAI. When False, LangChain decides
+    per request (it still picks the Responses API for Responses-only models such
+    as gpt-5-pro), so this flag only ever forces it on, never off.
+    """
     common_kwargs = {
         "model": model,
         "base_url": base_url,
         "temperature": temperature,
         "top_p": top_p,
     }
+    log.debug(f"Constructing Chat Model for langchain_con: {langchain_con}...")
     match langchain_con:
         case LangChainCon.ANTHROPIC:
             if encrypted_api_key is None:
                 raise ValueError("encrypted_api_key is required for ChatAnthropic")
-            log.debug("Constructing Chat Model: ChatAnthropic")
             return ChatAnthropic(
                 api_key=decrypt(encrypted_api_key),
                 top_k=top_k,
                 **common_kwargs,
                 stop=stop_sequence,
                 max_tokens=max_output_tokens,
+                stream_usage=True,
             )
         case LangChainCon.OPENAI:
             if encrypted_api_key is None:
                 raise ValueError("encrypted_api_key is required for ChatOpenAI")
-            log.debug("Constructing Chat Model: ChatOpenAI")
             return ChatOpenAI(
                 api_key=decrypt(encrypted_api_key),
                 **common_kwargs,
                 stop_sequences=stop_sequence,
                 max_completion_tokens=max_output_tokens,
+                stream_usage=True,
+                use_responses_api=True if use_responses_api else None,
             )
         case LangChainCon.GOOGLE:
             if encrypted_api_key is None:
                 raise ValueError(
                     "encrypted_api_key is required for ChatGoogleGenerativeAI"
                 )
-            log.debug("Constructing Chat Model: ChatGoogleGenerativeAI")
+            # stream_usage is not available for ChatGoogleGenerativeAI.
+            # token usage provided by default.
             return ChatGoogleGenerativeAI(
                 api_key=decrypt(encrypted_api_key),
                 model=model,
@@ -68,7 +77,7 @@ def build_llm(
             )
         case LangChainCon.OLLAMA:
             # Ollama is local — no API key needed
-            log.debug("Constructing Chat Model: ChatOllama")
+            # No token count is needed either, no cost needs to be calculated
             return ChatOllama(
                 top_k=top_k,
                 **common_kwargs,

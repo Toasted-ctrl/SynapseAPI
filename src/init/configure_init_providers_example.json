@@ -3,22 +3,26 @@
     "configured": false,
     "providers": [
         {
+            "id": "UUID for the provider (keep stable, user API keys are linked to it)",
             "name": "Ollama",
             "langchain_con": "ChatOllama",
             "base_url": "http://some-ip-address:11434",
             "host": "hostname",
             "mac_address": "MAC Address of the device (for magic packet).",
             "internal": true,
-            "requires_api_key": false
+            "requires_api_key": false,
+            "use_responses_api": false
         },
         {
+            "id": "UUID for the provider (keep stable, user API keys are linked to it)",
             "name": "Melious",
             "langchain_con": "ChatOpenAI",
             "base_url": "https://api.melious.ai/v1",
             "host": null,
             "mac_address": null,
             "internal": false,
-            "requires_api_key": true
+            "requires_api_key": true,
+            "use_responses_api": false
         }
     ]
 }

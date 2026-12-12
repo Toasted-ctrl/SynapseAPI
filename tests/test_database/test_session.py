@@ -214,7 +214,7 @@ class TestGetDbSessionCtx:
             async with get_db_session_ctx():
                 pass
 
-        assert [c.args[0] for c in mock_log.info.call_args_list] == [
+        assert [c.args[0] for c in mock_log.debug.call_args_list] == [
             "Opening database session.",
             "Closed database session.",
         ]

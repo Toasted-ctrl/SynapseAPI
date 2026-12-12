@@ -43,7 +43,7 @@ class TestPostUserSkill:
                 "database.user_skills.get_vector_store_settings", new_callable=AsyncMock
             ) as mock_get_vs_settings,
             patch(
-                "database.user_skills.get_all_provider_configurations",
+                "database.user_skills.select_all_provider_configurations",
                 new_callable=AsyncMock,
             ) as mock_get_providers,
             patch(
@@ -144,9 +144,7 @@ class TestPostUserSkill:
             mock_get_vs_settings.assert_awaited_once_with(
                 session=session, scope="user_vs_skills"
             )
-            mock_get_providers.assert_awaited_once_with(
-                session=session, user_id=user_id
-            )
+            mock_get_providers.assert_awaited_once_with(session=session)
             mock_get_vs.assert_called_once()
             mock_save_docs.assert_called_once()
 
@@ -310,7 +308,7 @@ class TestGetUserSkillBySkillId:
                 "database.user_skills.get_vector_store_settings", new_callable=AsyncMock
             ) as mock_get_vs_settings,
             patch(
-                "database.user_skills.get_all_provider_configurations",
+                "database.user_skills.select_all_provider_configurations",
                 new_callable=AsyncMock,
             ) as mock_get_providers,
             patch(

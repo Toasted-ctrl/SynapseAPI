@@ -9,8 +9,8 @@ from database.agent_sharing import (
     AgentOwnedByUserError,
     UserNotFoundError,
     delete_shared_agent_from_user,
-    get_shared_users_by_agent_id,
-    share_agent_with_user_id,
+    insert_share_agent_with_user_id,
+    select_users_agent_access_by_agent_id,
 )
 
 pytestmark = pytest.mark.asyncio
@@ -37,7 +37,7 @@ def _user_row(user_id: uuid.UUID = None):
     )
 
 
-class TestShareAgentWithUserId:
+class TestInsertShareAgentWithUserId:
     async def test_shares_agent_with_user(self):
         owner_user_id = uuid.uuid4()
         agent_id = uuid.uuid4()
@@ -49,7 +49,7 @@ class TestShareAgentWithUserId:
         # First execute for agent lookup, second for user lookup
         session = make_session(execute=[agent, user])
 
-        result = await share_agent_with_user_id(
+        result = await insert_share_agent_with_user_id(
             owner_user_id=owner_user_id,
             agent_id=agent_id,
             share_with_user_id=share_with_user_id,
@@ -69,7 +69,7 @@ class TestShareAgentWithUserId:
         session = make_session(execute=[None])
 
         with pytest.raises(AgentNotFoundOrNotOwnedError) as exc_info:
-            await share_agent_with_user_id(
+            await insert_share_agent_with_user_id(
                 owner_user_id=owner_user_id,
                 agent_id=agent_id,
                 share_with_user_id=share_with_user_id,
@@ -89,7 +89,7 @@ class TestShareAgentWithUserId:
         session = make_session(execute=[None])
 
         with pytest.raises(AgentNotFoundOrNotOwnedError) as exc_info:
-            await share_agent_with_user_id(
+            await insert_share_agent_with_user_id(
                 owner_user_id=owner_user_id,
                 agent_id=agent_id,
                 share_with_user_id=share_with_user_id,
@@ -110,7 +110,7 @@ class TestShareAgentWithUserId:
         session = make_session(execute=[agent, user])
 
         with pytest.raises(AgentOwnedByUserError) as exc_info:
-            await share_agent_with_user_id(
+            await insert_share_agent_with_user_id(
                 owner_user_id=owner_user_id,
                 agent_id=agent_id,
                 share_with_user_id=owner_user_id,
@@ -129,7 +129,7 @@ class TestShareAgentWithUserId:
         session = make_session(execute=[agent, None])
 
         with pytest.raises(UserNotFoundError) as exc_info:
-            await share_agent_with_user_id(
+            await insert_share_agent_with_user_id(
                 owner_user_id=owner_user_id,
                 agent_id=agent_id,
                 share_with_user_id=share_with_user_id,
@@ -159,7 +159,7 @@ class TestShareAgentWithUserId:
         session.flush = _flush_with_error
 
         with pytest.raises(AgentAlreadySharedError) as exc_info:
-            await share_agent_with_user_id(
+            await insert_share_agent_with_user_id(
                 owner_user_id=owner_user_id,
                 agent_id=agent_id,
                 share_with_user_id=share_with_user_id,
@@ -179,7 +179,7 @@ class TestShareAgentWithUserId:
 
         session = make_session(execute=[agent, user])
 
-        await share_agent_with_user_id(
+        await insert_share_agent_with_user_id(
             owner_user_id=owner_user_id,
             agent_id=agent_id,
             share_with_user_id=share_with_user_id,
@@ -193,7 +193,7 @@ class TestShareAgentWithUserId:
         assert owner_user_id in bound
 
 
-class TestGetSharedUsersByAgentId:
+class TestSelectUsersAgentAccessByAgentId:
     async def test_returns_list_of_user_ids(self):
         owner_user_id = uuid.uuid4()
         agent_id = uuid.uuid4()
@@ -210,7 +210,7 @@ class TestGetSharedUsersByAgentId:
             scalars=[sharing_user_ids],
         )
 
-        result = await get_shared_users_by_agent_id(
+        result = await select_users_agent_access_by_agent_id(
             owner_user_id=owner_user_id,
             agent_id=agent_id,
             session=session,
@@ -229,7 +229,7 @@ class TestGetSharedUsersByAgentId:
             scalars=[[]],
         )
 
-        result = await get_shared_users_by_agent_id(
+        result = await select_users_agent_access_by_agent_id(
             owner_user_id=owner_user_id,
             agent_id=agent_id,
             session=session,
@@ -244,7 +244,7 @@ class TestGetSharedUsersByAgentId:
         session = make_session(execute=[None])
 
         with pytest.raises(AgentNotFoundOrNotOwnedError):
-            await get_shared_users_by_agent_id(
+            await select_users_agent_access_by_agent_id(
                 owner_user_id=owner_user_id,
                 agent_id=agent_id,
                 session=session,
@@ -261,7 +261,7 @@ class TestGetSharedUsersByAgentId:
             scalars=[[]],
         )
 
-        await get_shared_users_by_agent_id(
+        await select_users_agent_access_by_agent_id(
             owner_user_id=owner_user_id,
             agent_id=agent_id,
             session=session,

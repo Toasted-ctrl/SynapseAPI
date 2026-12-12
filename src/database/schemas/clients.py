@@ -13,10 +13,10 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from database.schemas.base import Base
+from .base import Base
 
 
-class ClientsT(Base):
+class ClientSchema(Base):
     __tablename__ = "clients"
 
     __table_args__ = (

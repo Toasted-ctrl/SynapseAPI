@@ -1,6 +1,6 @@
 import json
-import uuid
 from contextlib import asynccontextmanager
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
@@ -16,11 +16,11 @@ from core.config import config
 from core.logging import get_logger
 from core.model_types import ModelType
 from database.agent import AgentNotFoundError, get_agent_configuration
-from database.message_threads import verify_or_get_thread_id
-from database.providers import (
-    ProviderConfiguration,
-    UserProviderRegistry,
-    get_all_provider_configurations,
+from database.models import select_provider_model_uuid_by_model_id
+from database.provider_configurations import (
+    ProviderKeyConfiguration,
+    ProviderKeyRegistry,
+    select_all_provider_configurations,
 )
 from database.session import get_db_session
 from database.user import UserIdentity
@@ -38,7 +38,12 @@ from security.encryption import EncryptedSerializer
 from tools.get_tools import get_agent_tools
 from tools.mcp_tools import MCPUnavailableError
 
-from .helpers import ConversationSettings, get_provider_configuration
+from .helpers import (
+    ConversationSettings,
+    get_provider_configuration,
+    resolve_thread_id,
+    resolve_user_spend,
+)
 from .models import ConversationCreate, ConversationRead, ToolCallRead
 
 router = APIRouter()
@@ -62,7 +67,7 @@ def _serialize_event(event):
 
 
 async def _resolve_settings(
-    payload: ConversationCreate, session: AsyncSession, user_id: uuid.UUID
+    payload: ConversationCreate, session: AsyncSession, user_id: UUID
 ) -> ConversationSettings:
     """Returns the stored Agent's settings if agent_id is given, otherwise the inline ones."""
     if payload.agent_id:
@@ -106,7 +111,7 @@ async def _open_checkpointer():
 def _build_agent(
     payload: ConversationCreate,
     settings: ConversationSettings,
-    prov: ProviderConfiguration,
+    prov: ProviderKeyConfiguration,
     tools: list[BaseTool],
     checkpointer: AsyncPostgresSaver,
 ):
@@ -124,11 +129,12 @@ def _build_agent(
         stop_sequence=settings.stop_sequence,
         checkpointer=checkpointer,
         client_tools=payload.client_tools,
+        use_responses_api=prov.use_responses_api,
     )
 
 
 async def _resolve_agent_input(
-    agent, payload: ConversationCreate, thread_id: uuid.UUID
+    agent, payload: ConversationCreate, thread_id: UUID
 ) -> AgentInput:
     """Returns the input for the prompt or tool results, as an HTTPException if the
     thread's state doesn't allow it."""
@@ -170,22 +176,29 @@ async def conversation(
     session: AsyncSession = Depends(get_db_session),
 ) -> ConversationRead:
     try:
+        await resolve_user_spend(session=session, user_id=user.id)
         settings: ConversationSettings = await _resolve_settings(
             payload=payload, session=session, user_id=user.id
         )
 
-        upr: UserProviderRegistry = await get_all_provider_configurations(
-            session=session, user_id=user.id
+        registry: ProviderKeyRegistry = await select_all_provider_configurations(
+            session=session
         )
 
-        prov: ProviderConfiguration = await get_provider_configuration(
-            user_provider_registry=upr,
+        prov: ProviderKeyConfiguration = await get_provider_configuration(
+            provider_registry=registry,
             settings=settings,
             model_type=ModelType.CHAT_COMPLETION,
         )
 
-        thread_id: uuid.UUID = await verify_or_get_thread_id(
+        thread_id: UUID = await resolve_thread_id(
             session=session, user_id=user.id, thread_id=payload.thread_id
+        )
+
+        model_uuid: UUID = await select_provider_model_uuid_by_model_id(
+            session=session,
+            provider_name=settings.model.provider,
+            model_id=settings.model.name,
         )
 
         tools = await get_agent_tools(
@@ -196,7 +209,7 @@ async def conversation(
             user_vs_memories=settings.tools.user_vs_memories,
             user_vs_skills=settings.tools.user_vs_skills,
             user_id=user.id,
-            pr=upr,
+            pr=registry,
         )
 
         _check_client_tool_names(payload=payload, tools=tools)
@@ -217,6 +230,8 @@ async def conversation(
                 agent_input=agent_input,
                 thread_id=thread_id,
                 user_id=user.id,
+                session=session,
+                model_uuid=model_uuid,
             )
 
         return ConversationRead(
@@ -253,22 +268,29 @@ async def conversation_stream(
     session: AsyncSession = Depends(get_db_session),
 ) -> StreamingResponse:
     try:
+        await resolve_user_spend(session=session, user_id=user.id)
         settings: ConversationSettings = await _resolve_settings(
             payload=payload, session=session, user_id=user.id
         )
 
-        upr: UserProviderRegistry = await get_all_provider_configurations(
-            session=session, user_id=user.id
+        registry: ProviderKeyRegistry = await select_all_provider_configurations(
+            session=session
         )
 
-        prov: ProviderConfiguration = await get_provider_configuration(
-            user_provider_registry=upr,
+        prov: ProviderKeyConfiguration = await get_provider_configuration(
+            provider_registry=registry,
             settings=settings,
             model_type=ModelType.CHAT_COMPLETION,
         )
 
-        thread_id: uuid.UUID = await verify_or_get_thread_id(
+        thread_id: UUID = await resolve_thread_id(
             session=session, user_id=user.id, thread_id=payload.thread_id
+        )
+
+        model_uuid: UUID = await select_provider_model_uuid_by_model_id(
+            session=session,
+            provider_name=settings.model.provider,
+            model_id=settings.model.name,
         )
 
         tools = await get_agent_tools(
@@ -279,14 +301,14 @@ async def conversation_stream(
             user_vs_memories=settings.tools.user_vs_memories,
             user_vs_skills=settings.tools.user_vs_skills,
             user_id=user.id,
-            pr=upr,
+            pr=registry,
         )
 
         _check_client_tool_names(payload=payload, tools=tools)
 
         # Resolved before streaming starts, so a thread in the wrong state gets a
         # real HTTP status. The checkpointer can't stay open until the stream
-        # starts, so the stream opens its own.
+        # starts, so the stream opens its own and rebinds the agent to it.
         async with _open_checkpointer() as checkpointer:
             agent = _build_agent(
                 payload=payload,
@@ -299,24 +321,20 @@ async def conversation_stream(
                 agent=agent, payload=payload, thread_id=thread_id
             )
 
-        async def event_stream(thread_id: uuid.UUID):
+        async def event_stream(thread_id: UUID):
             # Headers are already sent once streaming starts, so errors are
             # reported to the client as a final 'error' event instead of an HTTP status.
             try:
                 async with _open_checkpointer() as checkpointer:
-                    agent = _build_agent(
-                        payload=payload,
-                        settings=settings,
-                        prov=prov,
-                        tools=tools,
-                        checkpointer=checkpointer,
-                    )
+                    streaming_agent = agent.copy(update={"checkpointer": checkpointer})
 
                     async for event in stream_agent(
-                        agent=agent,
+                        session=session,
+                        agent=streaming_agent,
                         agent_input=agent_input,
                         thread_id=thread_id,
                         user_id=user.id,
+                        model_uuid=model_uuid,
                     ):
                         yield f"data: {json.dumps(_serialize_event(event=event))}\n\n"
 

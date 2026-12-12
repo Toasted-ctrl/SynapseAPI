@@ -8,12 +8,9 @@ from api.v1.playground.models import AgentType
 from core.logging import get_logger
 
 from .agent import AgentConfigurationLimited
-from .agent_ownership import (
-    AgentNotFoundOrNotOwnedError,
-    ensure_agent_owned_by_user,
-)
-from .schemas.agent_config import AgentConfigT
-from .schemas.agent_sharing import AgentSharingT
+from .agent_ownership import AgentNotFoundOrNotOwnedError, ensure_agent_owned_by_user
+from .schemas.agent_configurations import AgentConfigurationSchema
+from .schemas.agent_sharing import AgentSharingSchema
 from .schemas.persons_users import UsersT
 
 
@@ -38,14 +35,15 @@ class UserNotFoundError(ValueError):
 log = get_logger()
 
 
-async def share_agent_with_user_id(
+async def insert_share_agent_with_user_id(
     owner_user_id: UUID, agent_id: UUID, share_with_user_id: UUID, session: AsyncSession
 ) -> UUID:
     """Shares an Agent with a User. Returns the agent_id on success."""
     agent = (
         await session.execute(
-            select(AgentConfigT).where(
-                AgentConfigT.owner_user_id == owner_user_id, AgentConfigT.id == agent_id
+            select(AgentConfigurationSchema).where(
+                AgentConfigurationSchema.owner_user_id == owner_user_id,
+                AgentConfigurationSchema.id == agent_id,
             )
         )
     ).scalar_one_or_none()
@@ -62,8 +60,11 @@ async def share_agent_with_user_id(
     if not user_exists:
         raise UserNotFoundError(f"User {share_with_user_id} does not exist.")
 
-    share = AgentSharingT(
-        agent_id=agent_id, user_id=share_with_user_id, owner_user_id=owner_user_id
+    share = AgentSharingSchema(
+        agent_id=agent_id,
+        user_id=share_with_user_id,
+        owner_user_id=owner_user_id,
+        created_by=str(owner_user_id),
     )
     session.add(share)
     try:
@@ -80,7 +81,7 @@ async def share_agent_with_user_id(
     return agent_id
 
 
-async def get_shared_users_by_agent_id(
+async def select_users_agent_access_by_agent_id(
     owner_user_id: UUID, agent_id: UUID, session: AsyncSession
 ) -> list[UUID]:
     """Retrieves a list of User ids with which the Agent is shared. Requires the Agent to be owned by the indicated User."""
@@ -88,7 +89,9 @@ async def get_shared_users_by_agent_id(
         user_id=owner_user_id, agent_id=agent_id, session=session
     )
     users = await session.scalars(
-        select(AgentSharingT.user_id).where(AgentSharingT.agent_id == agent_id)
+        select(AgentSharingSchema.user_id).where(
+            AgentSharingSchema.agent_id == agent_id
+        )
     )
     return list(users.all())
 
@@ -105,10 +108,10 @@ async def delete_shared_agent_from_user(
     )
     sharing = (
         await session.execute(
-            select(AgentSharingT).where(
-                AgentSharingT.agent_id == agent_id,
-                AgentSharingT.owner_user_id == owner_user_id,
-                AgentSharingT.user_id == shared_with_user_id,
+            select(AgentSharingSchema).where(
+                AgentSharingSchema.agent_id == agent_id,
+                AgentSharingSchema.owner_user_id == owner_user_id,
+                AgentSharingSchema.user_id == shared_with_user_id,
             )
         )
     ).scalar_one_or_none()
@@ -121,7 +124,7 @@ async def delete_shared_agent_from_user(
     return True
 
 
-async def list_agents_shared_with_user(
+async def select_agents_shared_with_user(
     session: AsyncSession,
     user_id: UUID,
     agent_type: AgentType | None = None,
@@ -137,15 +140,18 @@ async def list_agents_shared_with_user(
         List of AgentConfigurationLimited objects (id and name) ordered by name
     """
     query = (
-        select(AgentConfigT.id, AgentConfigT.name)
-        .join(AgentSharingT, AgentSharingT.agent_id == AgentConfigT.id)
-        .where(AgentSharingT.user_id == user_id)
+        select(AgentConfigurationSchema.id, AgentConfigurationSchema.name)
+        .join(
+            AgentSharingSchema,
+            AgentSharingSchema.agent_id == AgentConfigurationSchema.id,
+        )
+        .where(AgentSharingSchema.user_id == user_id)
     )
 
     if agent_type is not None:
-        query = query.where(AgentConfigT.agent_type == agent_type)
+        query = query.where(AgentConfigurationSchema.agent_type == agent_type)
 
-    query = query.order_by(AgentConfigT.name)
+    query = query.order_by(AgentConfigurationSchema.name)
 
     agents = (await session.execute(query)).all()
     log.debug(f"Found {len(agents)} agents shared with user '{user_id}'")

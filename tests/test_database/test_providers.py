@@ -3,30 +3,26 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from db_helpers import make_session, params, row
-from fastapi import HTTPException
 
 from database.providers import (
     NoProvidersFoundError,
-    ProviderConfiguration,
     ProviderExistsError,
     ProviderNotFoundError,
     ProviderRecord,
-    UserProviderRegistry,
     delete_provider_record_by_id,
-    get_all_provider_configurations,
     get_all_provider_records,
-    get_provider_config,
+    get_provider_record_by_name,
     insert_provider_record,
+    select_provider_id_by_provider_name,
 )
-from database.schemas.providers import ProvidersT
-from database.user_keys import ProviderAPIKey
+from database.schemas.provider_records import ProviderSchema
 from providers.dataclasses import LangChainCon
 
 
 def _provider_row(
     name="Ollama-1",
     internal=True,
-    requires_api_key=False,
+    requires_api_key=None,
     id=None,
     host=None,
     mac_address=None,
@@ -37,142 +33,13 @@ def _provider_row(
         name=name,
         base_url=f"http://{name.lower()}",
         internal=internal,
-        requires_api_key=requires_api_key,
+        requires_api_key=not internal if requires_api_key is None else requires_api_key,
         langchain_con="ChatOllama" if internal else "ChatOpenAI",
+        use_responses_api=extra.pop("use_responses_api", False),
         mac_address=mac_address,
         host=host,
         **extra,
     )
-
-
-def _config(name, internal=False, api_key_configured=False):
-    return ProviderConfiguration(
-        id=uuid.uuid4(),
-        name=name,
-        base_url=f"http://{name}",
-        langchain_con="ChatOpenAI",
-        api_key_configured=api_key_configured,
-        internal=internal,
-        requires_api_key=not internal,
-    )
-
-
-def _key(provider_id, api_key="enc:sk", api_key_id=None):
-    return ProviderAPIKey(
-        user_id=uuid.uuid4(),
-        api_key_id=api_key_id or uuid.uuid4(),
-        api_key=api_key,
-        api_key_short="sk-1234567",
-        provider_id=provider_id,
-        expiration_date=None,
-    )
-
-
-class TestUserProviderRegistry:
-    def setup_method(self):
-        self.ollama = _config("Ollama", internal=True)
-        self.openai = _config("OpenAI", api_key_configured=True)
-        self.anthropic = _config("Anthropic", api_key_configured=False)
-        self.reg = UserProviderRegistry([self.ollama, self.openai, self.anthropic])
-
-    def test_attribute_and_item_access(self):
-        assert self.reg.OpenAI is self.openai
-        assert self.reg["Ollama"] is self.ollama
-
-    def test_missing_attribute_raises_attribute_error(self):
-        with pytest.raises(AttributeError):
-            self.reg.Mistral
-
-    def test_missing_item_raises_key_error(self):
-        with pytest.raises(KeyError):
-            self.reg["Mistral"]
-
-    def test_contains_and_iter(self):
-        assert "OpenAI" in self.reg
-        assert "Mistral" not in self.reg
-        assert list(self.reg) == [self.ollama, self.openai, self.anthropic]
-
-    def test_names(self):
-        assert self.reg.names == ["Ollama", "OpenAI", "Anthropic"]
-
-    def test_not_configured_lists_only_external_providers_missing_keys(self):
-        assert self.reg.not_configured == ["Anthropic"]
-
-
-@pytest.mark.asyncio
-class TestGetAllProviderConfigurations:
-    async def test_builds_registry_with_user_keys(self, monkeypatch):
-        user_id = uuid.uuid4()
-        ollama = _provider_row("Ollama", internal=True)
-        openai = _provider_row("OpenAI", internal=False)
-        anthropic = _provider_row("Anthropic", internal=False)
-        session = make_session(execute=[[ollama, openai, anthropic]])
-        openai_key_id = uuid.uuid4()
-        keys = AsyncMock(
-            return_value=[
-                _key(openai.id, api_key="enc:sk-openai", api_key_id=openai_key_id)
-            ]
-        )
-        monkeypatch.setattr("database.providers.get_user_active_keys", keys)
-
-        reg = await get_all_provider_configurations(session=session, user_id=user_id)
-
-        keys.assert_awaited_once_with(session=session, user_id=user_id)
-        assert reg.names == ["Ollama", "OpenAI", "Anthropic"]
-        assert reg.OpenAI.encrypted_api_key == "enc:sk-openai"
-        assert reg.OpenAI.api_key_configured is True
-        assert reg.OpenAI.api_key_id == openai_key_id
-        assert reg.Anthropic.api_key_configured is False
-        assert reg.Anthropic.encrypted_api_key is None
-        assert reg.Anthropic.api_key_id is None
-        assert reg.Ollama.requires_api_key is False
-        assert reg.not_configured == ["Anthropic"]
-
-    async def test_internal_provider_never_marked_configured(self, monkeypatch):
-        ollama = _provider_row("Ollama", internal=True)
-        session = make_session(execute=[[ollama]])
-        monkeypatch.setattr(
-            "database.providers.get_user_active_keys",
-            AsyncMock(return_value=[_key(ollama.id)]),
-        )
-
-        reg = await get_all_provider_configurations(
-            session=session, user_id=uuid.uuid4()
-        )
-
-        assert reg.Ollama.api_key_configured is False
-        assert reg.not_configured == []
-
-
-@pytest.mark.asyncio
-class TestGetProviderConfig:
-    @pytest.fixture
-    def registry(self, monkeypatch):
-        reg = UserProviderRegistry(
-            [
-                _config("OpenAI", api_key_configured=True),
-                _config("Anthropic", api_key_configured=False),
-            ]
-        )
-        mock = AsyncMock(return_value=reg)
-        monkeypatch.setattr("database.providers.get_all_provider_configurations", mock)
-        return reg
-
-    async def test_returns_configured_provider(self, registry):
-        result = await get_provider_config(
-            session=make_session(), provider_name="OpenAI", user_id=uuid.uuid4()
-        )
-
-        assert result is registry.OpenAI
-
-    @pytest.mark.parametrize("name", ["Anthropic", "Mistral"])
-    async def test_raises_400_for_unconfigured_or_unknown(self, registry, name):
-        with pytest.raises(HTTPException) as exc:
-            await get_provider_config(
-                session=make_session(), provider_name=name, user_id=uuid.uuid4()
-            )
-
-        assert exc.value.status_code == 400
 
 
 @pytest.mark.asyncio
@@ -196,7 +63,7 @@ class TestInsertProviderRecord:
 
         # Verify the provider was added to the session
         [added] = session.added
-        assert isinstance(added, ProvidersT)
+        assert isinstance(added, ProviderSchema)
         assert added.name == "TestProvider"
         assert added.base_url == "http://test-provider.com"
         assert added.internal is False
@@ -234,7 +101,7 @@ class TestInsertProviderRecord:
         with pytest.raises(ProviderExistsError) as exc:
             await insert_provider_record(session=session, **self.KWARGS)
 
-        assert "Provider with name TestProvider already exists" in str(exc.value)
+        assert "conflicts with existing Provider 'TestProvider'" in str(exc.value)
         # Verify the provider record was NOT added to the session
         assert len(session.added) == 0
 
@@ -288,50 +155,69 @@ class TestInsertProviderRecord:
         assert added.internal is False
         assert added.requires_api_key is True
 
-    async def test_checks_all_attributes_for_duplicates(self):
-        """Test that duplicate check considers all attributes including mac_address."""
-        # This should succeed because mac_address is different
-        # We mock the session to return None (no existing provider record found)
+    async def test_duplicate_check_matches_on_name_base_url_and_mac_address(self):
+        session = make_session(execute=[None])
+
+        await insert_provider_record(session=session, **self.KWARGS)
+
+        checked = params(session.execute.await_args)
+        assert "TestProvider" in checked
+        assert "http://test-provider.com" in checked
+        assert "AA:BB:CC:DD:EE:FF" in checked
+
+    async def test_duplicate_check_skips_mac_address_when_none(self):
         session = make_session(execute=[None])
 
         await insert_provider_record(
-            session=session,
-            name="TestProvider",
-            base_url="http://test-provider.com",
-            internal=False,
-            requires_api_key=True,
-            langchain_con=LangChainCon.OPENAI,
-            mac_address="AA:BB:CC:DD:EE:FF",
+            session=session, **{**self.KWARGS, "mac_address": None}
         )
 
-        assert len(session.added) == 1
+        assert None not in params(session.execute.await_args)
 
-    async def test_exact_match_including_mac_address_raises_error(self):
-        """Test that exact match on all attributes including mac_address raises error."""
-        existing = row(
-            id=uuid.uuid4(),
-            name="TestProvider",
-            base_url="http://test-provider.com",
-            internal=False,
-            requires_api_key=True,
-            langchain_con="ChatOpenAI",
-            mac_address="AA:BB:CC:DD:EE:FF",
-        )
+    async def test_same_name_with_different_attributes_raises_error(self):
+        """Names are unique, so a different base_url does not make it a new provider."""
+        existing = _provider_row(id=uuid.uuid4(), name="TestProvider", internal=False)
         session = make_session(execute=[existing])
 
         with pytest.raises(ProviderExistsError) as exc:
             await insert_provider_record(
                 session=session,
-                name="TestProvider",
-                base_url="http://test-provider.com",
-                internal=False,
-                requires_api_key=True,
-                langchain_con=LangChainCon.OPENAI,
-                mac_address="AA:BB:CC:DD:EE:FF",
+                **{**self.KWARGS, "base_url": "http://somewhere-else.com"},
             )
 
-        assert "Provider with name TestProvider already exists" in str(exc.value)
+        assert "conflicts with existing Provider 'TestProvider'" in str(exc.value)
         assert len(session.added) == 0
+
+    async def test_uses_given_id(self):
+        provider_id = uuid.uuid4()
+        session = make_session(execute=[None])
+
+        result = await insert_provider_record(
+            session=session, id=provider_id, **self.KWARGS
+        )
+
+        [added] = session.added
+        assert added.id == provider_id
+        assert result.id == provider_id
+        assert provider_id in params(session.execute.await_args)
+
+    async def test_generates_id_when_none_given(self):
+        session = make_session(execute=[None])
+
+        result = await insert_provider_record(session=session, **self.KWARGS)
+
+        assert isinstance(result.id, uuid.UUID)
+
+    async def test_stores_host(self):
+        session = make_session(execute=[None])
+
+        result = await insert_provider_record(
+            session=session, host="mlai01", **self.KWARGS
+        )
+
+        [added] = session.added
+        assert added.host == "mlai01"
+        assert result.host == "mlai01"
 
 
 @pytest.mark.asyncio
@@ -398,7 +284,7 @@ class TestGetAllProviderRecords:
 
         async def mock_execute(*_):
             result = MagicMock()
-            result.scalars.return_value = [ollama, openai]
+            result.scalars.return_value.all.return_value = [ollama, openai]
             return result
 
         session = MagicMock()
@@ -424,7 +310,7 @@ class TestGetAllProviderRecords:
 
         async def mock_execute(*_):
             result = MagicMock()
-            result.scalars.return_value = [provider_row]
+            result.scalars.return_value.all.return_value = [provider_row]
             return result
 
         session = MagicMock()
@@ -448,7 +334,7 @@ class TestGetAllProviderRecords:
 
         async def mock_execute(*_):
             result = MagicMock()
-            result.scalars.return_value = []
+            result.scalars.return_value.all.return_value = []
             return result
 
         session = MagicMock()
@@ -463,7 +349,7 @@ class TestGetAllProviderRecords:
 
         async def mock_execute(*_):
             result = MagicMock()
-            result.scalars.return_value = [single_provider]
+            result.scalars.return_value.all.return_value = [single_provider]
             return result
 
         session = MagicMock()
@@ -480,7 +366,7 @@ class TestGetAllProviderRecords:
 
         async def mock_execute(*_):
             result = MagicMock()
-            result.scalars.return_value = []
+            result.scalars.return_value.all.return_value = []
             return result
 
         session = MagicMock()
@@ -513,3 +399,43 @@ class TestNoProvidersFoundError:
             raise NoProvidersFoundError(custom_message)
 
         assert str(exc.value) == custom_message
+
+
+@pytest.mark.asyncio
+class TestGetProviderRecordByName:
+    async def test_returns_provider(self):
+        provider = _provider_row(name="Anthropic", internal=False, host=None)
+        session = make_session(execute=[provider])
+
+        result = await get_provider_record_by_name(name="Anthropic", session=session)
+
+        assert isinstance(result, ProviderRecord)
+        assert result.id == provider.id
+        assert result.name == "Anthropic"
+        assert params(session.execute.await_args) == ["Anthropic"]
+
+    async def test_raises_when_not_found(self):
+        session = make_session(execute=[None])
+
+        with pytest.raises(ProviderNotFoundError, match="'Grok / xAI' does not exist"):
+            await get_provider_record_by_name(name="Grok / xAI", session=session)
+
+
+@pytest.mark.asyncio
+class TestSelectProviderIdByProviderName:
+    async def test_returns_provider_id(self):
+        provider_id = uuid.uuid4()
+        session = make_session(execute=[provider_id])
+
+        result = await select_provider_id_by_provider_name(
+            session=session, name="Anthropic"
+        )
+
+        assert result == provider_id
+        assert params(session.execute.await_args) == ["Anthropic"]
+
+    async def test_raises_when_missing(self):
+        session = make_session(execute=[None])
+
+        with pytest.raises(ProviderNotFoundError, match="Anthropic"):
+            await select_provider_id_by_provider_name(session=session, name="Anthropic")

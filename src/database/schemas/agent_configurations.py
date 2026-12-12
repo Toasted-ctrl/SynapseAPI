@@ -10,15 +10,16 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from database.schemas.base import Base
+from .base import Base
 
 
-class AgentConfigT(Base):
-    __tablename__ = "agent_configs"
+class AgentConfigurationSchema(Base):
+    __tablename__ = "agent_configurations"
     __table_args__ = (
         UniqueConstraint("owner_user_id", "name", name="uq_agent_configs_owner_name"),
         CheckConstraint(
@@ -43,13 +44,20 @@ class AgentConfigT(Base):
 
     agent_type: Mapped[str] = mapped_column(String(255), nullable=False)
 
-    created_date: Mapped[datetime] = mapped_column(
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=False), nullable=False, server_default=func.now()
     )
 
-    updated_date: Mapped[datetime] = mapped_column(
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=False),
         nullable=False,
         server_default=func.now(),
         onupdate=func.now(),
+    )
+
+    updated_by: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False,
+        server_default=text("current_user"),
+        onupdate=text("current_user"),
     )
