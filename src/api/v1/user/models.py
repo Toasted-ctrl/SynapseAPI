@@ -23,6 +23,7 @@ class UserSpendUsageRead(BaseModel):
 
 class UserSpendLimitRead(BaseModel):
     spend_limit_usd: Decimal
+    has_limit: bool
 
 
 class UserSpendRead(BaseModel):

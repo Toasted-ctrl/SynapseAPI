@@ -61,7 +61,9 @@ async def get_my_spend(
     )
     return UserSpendRead(
         user_id=user.id,
-        limit=UserSpendLimitRead(spend_limit_usd=limit.spend_limit_usd),
+        limit=UserSpendLimitRead(
+            spend_limit_usd=limit.spend_limit_usd, has_limit=limit.has_limit
+        ),
         usage=UserSpendUsageRead(
             from_date=usage.from_date,
             to_date=usage.to_date,
