@@ -1,3 +1,5 @@
+from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -10,3 +12,20 @@ class AuthenticatedUserRead(BaseModel):
     email: str
     is_admin: bool
     is_super_admin: bool
+
+
+class UserSpendUsageRead(BaseModel):
+    from_date: datetime
+    to_date: datetime
+    period: str
+    total_spend_usd: Decimal
+
+
+class UserSpendLimitRead(BaseModel):
+    spend_limit_usd: Decimal
+
+
+class UserSpendRead(BaseModel):
+    user_id: UUID
+    usage: UserSpendUsageRead
+    limit: UserSpendLimitRead
