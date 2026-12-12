@@ -9,10 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
 from database.documents_users import store_user_document
-from database.providers import (
-    ProviderConfiguration,
-    UserProviderRegistry,
-    get_all_provider_configurations,
+from database.provider_configurations import (
+    ProviderKeyConfiguration,
+    ProviderKeyRegistry,
+    select_all_provider_configurations,
 )
 from database.vector_store import VectorStoreConfig, get_vector_store_settings
 from security.encryption import decrypt, encrypt
@@ -213,11 +213,11 @@ async def post_user_skill(
             session=session, scope=scope
         )
 
-        p_reg: UserProviderRegistry = await get_all_provider_configurations(
-            session=session, user_id=user_id
+        p_reg: ProviderKeyRegistry = await select_all_provider_configurations(
+            session=session
         )
 
-        prov: ProviderConfiguration = getattr(p_reg, vscf.e_provider)
+        prov: ProviderKeyConfiguration = getattr(p_reg, vscf.e_provider)
 
         vs = await run_in_threadpool(
             get_vector_store,
@@ -385,10 +385,10 @@ async def update_user_skill_by_skill_id(
             )
 
             # Get provider config
-            p_reg: UserProviderRegistry = await get_all_provider_configurations(
-                session=session, user_id=user_id
+            p_reg: ProviderKeyRegistry = await select_all_provider_configurations(
+                session=session
             )
-            prov: ProviderConfiguration = getattr(p_reg, vscf.e_provider)
+            prov: ProviderKeyConfiguration = getattr(p_reg, vscf.e_provider)
 
             # Save new description to Vector Store
             vs = await run_in_threadpool(

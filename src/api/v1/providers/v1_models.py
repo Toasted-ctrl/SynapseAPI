@@ -31,6 +31,7 @@ router = APIRouter()
     response_model=ProviderModelsRead,
     description="Returns a list of available models, divided by Provider and model expertise.",
 )
+
 @cache(expire=1800, key_builder=cache_key_builder)
 async def get_models(
     request: Request,
@@ -38,7 +39,7 @@ async def get_models(
     user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ) -> ProviderModelsRead:
-    pm = await get_all_models(session=session, user_id=user.id)
+    pm = await get_all_models(session=session)
     if not pm:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -104,4 +105,79 @@ class ProviderListRead(BaseModel):
     providers: Annotated[
         list[ProviderRead],
         Field(description="List of all Provider records."),
+    ]
+
+
+class ProviderKeyCreate(BaseModel):
+    """Request model for adding an API key to a Provider."""
+
+    provider_id: Annotated[
+        UUID,
+        Field(description="ID of the Provider to add the API key to."),
+    ]
+    api_key: Annotated[
+        str,
+        Field(
+            min_length=10,
+            max_length=300,
+            description="The plaintext API key. Stored encrypted.",
+        ),
+    ]
+    expiry_days: Annotated[
+        int,
+        Field(ge=1, le=365, description="Days until the API key expires."),
+    ] = 30
+
+
+class ProviderKeyRead(BaseModel):
+    """Response model for a newly added Provider API key."""
+
+    provider_id: Annotated[UUID, Field(description="ID of the Provider.")]
+    provider_name: Annotated[str, Field(description="Name of the Provider.")]
+    api_key_short: Annotated[
+        str, Field(description="First 10 characters of the API key.")
+    ]
+    expires_at: Annotated[
+        datetime, Field(description="When the API key expires (UTC).")
+    ]
+    created_at: Annotated[
+        datetime, Field(description="When the API key was added (UTC).")
+    ]
+
+
+class ProviderKeyStatusRead(BaseModel):
+    """Response model for the API key status of a single Provider."""
+
+    provider_id: Annotated[UUID, Field(description="ID of the Provider.")]
+    provider_name: Annotated[str, Field(description="Name of the Provider.")]
+    requires_api_key: Annotated[
+        bool, Field(description="Whether the Provider requires an API key.")
+    ]
+    api_key_configured: Annotated[
+        bool,
+        Field(
+            description="True if the Provider requires an API key and has an "
+            "unexpired one."
+        ),
+    ]
+    api_key_id: Annotated[
+        UUID | None,
+        Field(description="ID of the unexpired API key, if any."),
+    ] = None
+    api_key_short: Annotated[
+        str | None,
+        Field(description="First 10 characters of the unexpired API key, if any."),
+    ] = None
+    expires_at: Annotated[
+        datetime | None,
+        Field(description="When the unexpired API key expires (UTC), if any."),
+    ] = None
+
+
+class ProviderKeyStatusListRead(BaseModel):
+    """Response model for the API key status of every Provider."""
+
+    providers: Annotated[
+        list[ProviderKeyStatusRead],
+        Field(description="API key status of every Provider."),
     ]

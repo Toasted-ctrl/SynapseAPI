@@ -3,25 +3,19 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from db_helpers import make_session, params, row
-from fastapi import HTTPException
 
 from database.providers import (
     NoProvidersFoundError,
-    ProviderConfiguration,
     ProviderExistsError,
     ProviderNotFoundError,
     ProviderRecord,
-    UserProviderRegistry,
     delete_provider_record_by_id,
-    get_all_provider_configurations,
     get_all_provider_records,
-    get_provider_config,
     get_provider_record_by_name,
     insert_provider_record,
     select_provider_id_by_provider_name,
 )
-from database.schemas.providers import ProviderSchema
-from database.user_keys import ProviderAPIKey
+from database.schemas.provider_records import ProviderSchema
 from providers.dataclasses import LangChainCon
 
 
@@ -45,151 +39,6 @@ def _provider_row(
         host=host,
         **extra,
     )
-
-
-def _config(name, internal=False, api_key_configured=False):
-    return ProviderConfiguration(
-        id=uuid.uuid4(),
-        name=name,
-        base_url=f"http://{name}",
-        langchain_con="ChatOpenAI",
-        api_key_configured=api_key_configured,
-        internal=internal,
-        requires_api_key=not internal,
-    )
-
-
-def _key(provider_id, api_key="enc:sk", api_key_id=None):
-    return ProviderAPIKey(
-        user_id=uuid.uuid4(),
-        api_key_id=api_key_id or uuid.uuid4(),
-        api_key=api_key,
-        api_key_short="sk-1234567",
-        provider_id=provider_id,
-        expiration_date=None,
-    )
-
-
-class TestUserProviderRegistry:
-    def setup_method(self):
-        self.ollama = _config("Ollama", internal=True)
-        self.openai = _config("OpenAI", api_key_configured=True)
-        self.anthropic = _config("Anthropic", api_key_configured=False)
-        self.reg = UserProviderRegistry([self.ollama, self.openai, self.anthropic])
-
-    def test_attribute_and_item_access(self):
-        assert self.reg.OpenAI is self.openai
-        assert self.reg["Ollama"] is self.ollama
-
-    def test_missing_attribute_raises_attribute_error(self):
-        with pytest.raises(AttributeError):
-            self.reg.Mistral
-
-    def test_missing_item_raises_key_error(self):
-        with pytest.raises(KeyError):
-            self.reg["Mistral"]
-
-    def test_contains_and_iter(self):
-        assert "OpenAI" in self.reg
-        assert "Mistral" not in self.reg
-        assert list(self.reg) == [self.ollama, self.openai, self.anthropic]
-
-    def test_names(self):
-        assert self.reg.names == ["Ollama", "OpenAI", "Anthropic"]
-
-    def test_not_configured_lists_only_external_providers_missing_keys(self):
-        assert self.reg.not_configured == ["Anthropic"]
-
-
-@pytest.mark.asyncio
-class TestGetAllProviderConfigurations:
-    async def test_builds_registry_with_user_keys(self, monkeypatch):
-        user_id = uuid.uuid4()
-        ollama = _provider_row("Ollama", internal=True)
-        openai = _provider_row("OpenAI", internal=False)
-        anthropic = _provider_row("Anthropic", internal=False)
-        session = make_session(execute=[[ollama, openai, anthropic]])
-        openai_key_id = uuid.uuid4()
-        keys = AsyncMock(
-            return_value=[
-                _key(openai.id, api_key="enc:sk-openai", api_key_id=openai_key_id)
-            ]
-        )
-        monkeypatch.setattr("database.providers.get_user_active_keys", keys)
-
-        reg = await get_all_provider_configurations(session=session, user_id=user_id)
-
-        keys.assert_awaited_once_with(session=session, user_id=user_id)
-        assert reg.names == ["Ollama", "OpenAI", "Anthropic"]
-        assert reg.OpenAI.encrypted_api_key == "enc:sk-openai"
-        assert reg.OpenAI.api_key_configured is True
-        assert reg.OpenAI.api_key_id == openai_key_id
-        assert reg.Anthropic.api_key_configured is False
-        assert reg.Anthropic.encrypted_api_key is None
-        assert reg.Anthropic.api_key_id is None
-        assert reg.Ollama.requires_api_key is False
-        assert reg.not_configured == ["Anthropic"]
-
-    async def test_internal_provider_never_marked_configured(self, monkeypatch):
-        ollama = _provider_row("Ollama", internal=True)
-        session = make_session(execute=[[ollama]])
-        monkeypatch.setattr(
-            "database.providers.get_user_active_keys",
-            AsyncMock(return_value=[_key(ollama.id)]),
-        )
-
-        reg = await get_all_provider_configurations(
-            session=session, user_id=uuid.uuid4()
-        )
-
-        assert reg.Ollama.api_key_configured is False
-        assert reg.not_configured == []
-
-    async def test_requires_api_key_is_read_from_the_column(self, monkeypatch):
-        # An external Provider that does not need a key must not show up as unconfigured.
-        open_endpoint = _provider_row("Open", internal=False, requires_api_key=False)
-        session = make_session(execute=[[open_endpoint]])
-        monkeypatch.setattr(
-            "database.providers.get_user_active_keys", AsyncMock(return_value=[])
-        )
-
-        reg = await get_all_provider_configurations(
-            session=session, user_id=uuid.uuid4()
-        )
-
-        assert reg.Open.requires_api_key is False
-        assert reg.not_configured == []
-
-
-@pytest.mark.asyncio
-class TestGetProviderConfig:
-    @pytest.fixture
-    def registry(self, monkeypatch):
-        reg = UserProviderRegistry(
-            [
-                _config("OpenAI", api_key_configured=True),
-                _config("Anthropic", api_key_configured=False),
-            ]
-        )
-        mock = AsyncMock(return_value=reg)
-        monkeypatch.setattr("database.providers.get_all_provider_configurations", mock)
-        return reg
-
-    async def test_returns_configured_provider(self, registry):
-        result = await get_provider_config(
-            session=make_session(), provider_name="OpenAI", user_id=uuid.uuid4()
-        )
-
-        assert result is registry.OpenAI
-
-    @pytest.mark.parametrize("name", ["Anthropic", "Mistral"])
-    async def test_raises_400_for_unconfigured_or_unknown(self, registry, name):
-        with pytest.raises(HTTPException) as exc:
-            await get_provider_config(
-                session=make_session(), provider_name=name, user_id=uuid.uuid4()
-            )
-
-        assert exc.value.status_code == 400
 
 
 @pytest.mark.asyncio

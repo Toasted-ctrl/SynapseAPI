@@ -1,4 +1,3 @@
-from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -45,9 +44,6 @@ class ProviderRead(BaseModel):
     internal: bool
     requires_api_key: bool
     api_key_configured: bool | None = None
-    api_key_id: UUID | None = None
-    api_key_short: str | None = None
-    api_key_expiry_date: datetime | None = None
 
 
 class ProvidersRead(BaseModel):

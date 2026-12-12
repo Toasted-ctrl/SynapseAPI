@@ -5,10 +5,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from auth.user import authenticate_user
 from core.logging import get_logger
 from database.documents_users import store_user_document
-from database.providers import (
-    ProviderConfiguration,
-    UserProviderRegistry,
-    get_all_provider_configurations,
+from database.provider_configurations import (
+    ProviderKeyConfiguration,
+    ProviderKeyRegistry,
+    select_all_provider_configurations,
 )
 from database.session import get_db_session
 from database.user import UserIdentity
@@ -62,11 +62,11 @@ async def store_semantic_document(
         session=session, scope=scope
     )
 
-    p_reg: UserProviderRegistry = await get_all_provider_configurations(
-        session=session, user_id=user.id
+    p_reg: ProviderKeyRegistry = await select_all_provider_configurations(
+        session=session
     )
 
-    prov: ProviderConfiguration = getattr(p_reg, vscf.e_provider)
+    prov: ProviderKeyConfiguration = getattr(p_reg, vscf.e_provider)
 
     vs = await run_in_threadpool(
         get_vector_store,
@@ -124,11 +124,11 @@ async def search_document(
         scope=scope, session=session
     )
 
-    p_reg: UserProviderRegistry = await get_all_provider_configurations(
-        session=session, user_id=user.id
+    p_reg: ProviderKeyRegistry = await select_all_provider_configurations(
+        session=session
     )
 
-    prov: ProviderConfiguration = getattr(p_reg, vscf.e_provider)
+    prov: ProviderKeyConfiguration = getattr(p_reg, vscf.e_provider)
 
     vs = await run_in_threadpool(
         get_vector_store,

@@ -1,150 +1,14 @@
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
 
-from fastapi import HTTPException, status
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
-from database.schemas.providers import ProviderSchema
-from database.user_keys import get_user_active_keys
+from database.schemas.provider_records import ProviderSchema
 from providers.dataclasses import LangChainCon
 
 log = get_logger()
-
-
-@dataclass(frozen=True)
-class Provider:
-    id: uuid.UUID
-    name: str
-    base_url: str
-    internal: bool
-    requires_api_key: bool
-    langchain_con: LangChainCon
-    api_key_configured: bool | None = None
-    mac_address: str | None = None
-
-
-@dataclass(frozen=True)
-class ProviderConfiguration:
-    id: uuid.UUID
-    name: str
-    base_url: str
-    langchain_con: LangChainCon
-    api_key_configured: bool
-    internal: bool
-    requires_api_key: bool = True
-    encrypted_api_key: str | None = None
-    api_key_short: str | None = None
-    api_key_id: uuid.UUID | None = None
-    api_key_expiry_date: datetime | None = None
-
-
-class UserProviderRegistry:
-    """Allows attribute-style access to providers by name."""
-
-    def __init__(self, providers: list[ProviderConfiguration]):
-        self._providers: dict[str, ProviderConfiguration] = {
-            p.name: p for p in providers
-        }
-
-    def __getattr__(self, name: str) -> ProviderConfiguration:
-        try:
-            return self._providers[name]
-        except KeyError:
-            raise AttributeError(f"No provider names '{name}'...")
-
-    def __getitem__(self, name: str) -> ProviderConfiguration:
-        return self._providers[name]
-
-    def __contains__(self, name: str) -> bool:
-        return name in self._providers
-
-    def __iter__(self):
-        return iter(self._providers.values())
-
-    @property
-    def names(self) -> list[str]:
-        """Returns a list of all Provider names."""
-        return list(self._providers.keys())
-
-    @property
-    def not_configured(self) -> list[str]:
-        """Returns a list of Provider names that require an API key, but don't have one configured."""
-        return [
-            name
-            for name, provider in self._providers.items()
-            if provider.requires_api_key and not provider.api_key_configured
-        ]
-
-    def __repr__(self):
-        return f"ProviderRegistry({list(self._providers.keys())})"
-
-
-async def get_all_provider_configurations(
-    session: AsyncSession, user_id: uuid.UUID
-) -> UserProviderRegistry:
-    """Fetches and returns a UserProviderRegistry object for a specified User.
-    The registry will include for every Provider the API Key (encrypted) if available, as well as
-    whether the Provider is internal or external, what connection it should use, etc."""
-    providers = (
-        await session.execute(
-            select(
-                ProviderSchema.id,
-                ProviderSchema.base_url,
-                ProviderSchema.name,
-                ProviderSchema.langchain_con,
-                ProviderSchema.internal,
-                ProviderSchema.requires_api_key,
-            )
-        )
-    ).all()
-    keys = await get_user_active_keys(session=session, user_id=user_id)
-    conf = [
-        ProviderConfiguration(
-            id=p.id,
-            base_url=p.base_url,
-            name=p.name,
-            langchain_con=LangChainCon(p.langchain_con),
-            encrypted_api_key=next(
-                (k.api_key for k in keys if k.provider_id == p.id), None
-            ),
-            api_key_short=next(
-                (k.api_key_short for k in keys if k.provider_id == p.id), None
-            ),
-            api_key_configured=p.requires_api_key
-            and any(k.provider_id == p.id for k in keys),
-            api_key_id=next(
-                (k.api_key_id for k in keys if k.provider_id == p.id), None
-            ),
-            api_key_expiry_date=next(
-                (k.expiration_date for k in keys if k.provider_id == p.id), None
-            ),
-            requires_api_key=p.requires_api_key,
-            internal=p.internal,
-        )
-        for p in providers
-    ]
-    return UserProviderRegistry(providers=conf)
-
-
-async def get_provider_config(
-    session: AsyncSession, provider_name: str, user_id: uuid.UUID
-) -> ProviderConfiguration:
-    """ "Retrieves the Provider configuration for the indicated Provider if configured.
-    If the providers is not configured, or is not supported, will raise a HTTPException."""
-
-    p_reg = await get_all_provider_configurations(session=session, user_id=user_id)
-
-    if provider_name not in p_reg.names or provider_name in p_reg.not_configured:
-        log.debug(f"Unsupported/unconfigured provider: '{provider_name}'.")
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Provider '{provider_name}' is not supported or not configured",
-        )
-
-    return getattr(p_reg, provider_name)
 
 
 @dataclass(frozen=True)
@@ -199,7 +63,7 @@ async def insert_provider_record(
         session: The async SQLAlchemy session to use for database operations.
         mac_address: Optional MAC address associated with the ProviderRecord. Defaults to None.
         host: Optional hostname associated with the ProviderRecord. Defaults to None.
-        id: Optional fixed UUID for the ProviderRecord. User API keys reference this ID, so
+        id: Optional fixed UUID for the ProviderRecord. Provider API keys reference this ID, so
             preconfigured Providers pass a stable one. Generated when None.
 
     Returns:

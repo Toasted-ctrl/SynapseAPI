@@ -1,0 +1,115 @@
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.logging import get_logger
+
+from .schemas.message_run_usage import MessageRunUsageSchema
+from .schemas.user_spend_limit import UserSpendLimitSchema
+
+log = get_logger()
+
+
+@dataclass(frozen=True)
+class UserSpendSummary:
+    """Aggregated USD spend for a User over a half-open [from_date, to_date) period."""
+
+    user_id: UUID
+    from_date: datetime
+    to_date: datetime
+    total_spend_usd: Decimal
+
+
+async def select_user_spend_within_period(
+    session: AsyncSession, from_date: datetime, to_date: datetime, user_id: UUID
+) -> UserSpendSummary:
+    """Sums total_cost_usd across the User's message runs with created_at in
+    [from_date, to_date). Returns total_spend_usd=0 when no runs fall in the period."""
+    total = await session.scalar(
+        select(
+            func.coalesce(func.sum(MessageRunUsageSchema.total_cost_usd), Decimal("0"))
+        ).where(
+            MessageRunUsageSchema.created_at >= from_date,
+            MessageRunUsageSchema.created_at < to_date,
+            MessageRunUsageSchema.user_id == user_id,
+        )
+    )
+    log.debug(f"Total spend for User {user_id} (from {from_date} to {to_date})={total}")
+    return UserSpendSummary(
+        user_id=user_id,
+        from_date=from_date,
+        to_date=to_date,
+        total_spend_usd=total or Decimal("0"),
+    )
+
+
+@dataclass(frozen=True)
+class UserSpendLimit:
+    """Spend limit configuration for a User. When has_limit is True,
+    spend_limit_usd is the maximum allowed spend in USD."""
+
+    user_id: UUID
+    has_limit: bool = True
+    spend_limit_usd: Decimal = Decimal("0")
+
+
+class UserSpendLimitConflictError(ValueError):
+    """Raised when a spend limit already exists for the User ID."""
+
+
+async def insert_user_spend_limit_by_user_id(
+    session: AsyncSession, user_id: UUID, spend_limit_usd: Decimal, has_limit: bool
+) -> UserSpendLimit:
+    """Inserts a new spend limit row for the User and returns it. Raises
+    UserSpendLimitConflictError if a limit is already configured for user_id."""
+    exists = (
+        await session.execute(
+            select(UserSpendLimitSchema).where(UserSpendLimitSchema.user_id == user_id)
+        )
+    ).scalar_one_or_none()
+    if exists:
+        raise UserSpendLimitConflictError(
+            f"Spend limit already configured for User {user_id}"
+        )
+    spend_limit = UserSpendLimitSchema(
+        user_id=user_id, has_limit=has_limit, spend_limit_usd=spend_limit_usd
+    )
+    session.add(spend_limit)
+    await session.flush()
+    await session.refresh(spend_limit)
+    log.debug(
+        f"Spend limit added for User {spend_limit.user_id}: has_limit={spend_limit.has_limit}, spend_limit_usd={spend_limit.spend_limit_usd}."
+    )
+    return UserSpendLimit(
+        user_id=spend_limit.user_id,
+        has_limit=spend_limit.has_limit,
+        spend_limit_usd=spend_limit.spend_limit_usd,
+    )
+
+
+async def select_user_spend_limit_by_user_id(
+    session: AsyncSession, user_id: UUID
+) -> UserSpendLimit:
+    """Returns the User's spend limit. If none is configured, returns (without
+    persisting) a restricted limit of $0 (has_limit=True) so the User cannot spend."""
+    spend_limit = (
+        await session.execute(
+            select(UserSpendLimitSchema).where(UserSpendLimitSchema.user_id == user_id)
+        )
+    ).scalar_one_or_none()
+    if not spend_limit:
+        log.debug(
+            f"No spend limit found for User {user_id}, defaulting to restricted spend limit."
+        )
+        return UserSpendLimit(
+            user_id=user_id, has_limit=True, spend_limit_usd=Decimal("0")
+        )
+    return UserSpendLimit(
+        user_id=spend_limit.user_id,
+        has_limit=spend_limit.has_limit,
+        spend_limit_usd=spend_limit.spend_limit_usd,
+    )

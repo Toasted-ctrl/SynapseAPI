@@ -6,10 +6,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from auth.user import authenticate_user
 from core.cache import cache_key_builder
 from core.model_types import ModelType
-from database.providers import (
-    ProviderConfiguration,
-    UserProviderRegistry,
-    get_all_provider_configurations,
+from database.provider_configurations import (
+    ProviderKeyConfiguration,
+    ProviderKeyRegistry,
+    select_all_provider_configurations,
 )
 from database.session import get_db_session
 from database.user import UserIdentity
@@ -49,12 +49,12 @@ async def get_translation(
     user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ) -> TranslationRead:
-    upr: UserProviderRegistry = await get_all_provider_configurations(
-        session=session, user_id=user.id
+    registry: ProviderKeyRegistry = await select_all_provider_configurations(
+        session=session
     )
 
-    prov: ProviderConfiguration = await get_provider_configuration(
-        user_provider_registry=upr,
+    prov: ProviderKeyConfiguration = await get_provider_configuration(
+        provider_registry=registry,
         settings=TranslationSettings(model=payload.model),
         model_type=ModelType.TRANSLATION,
     )

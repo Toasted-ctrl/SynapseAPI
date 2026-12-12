@@ -13,14 +13,15 @@ from .mcps import MCPSchema
 from .message_run_content import MessageRunContentSchema
 from .message_run_usage import MessageRunUsageSchema
 from .message_threads import MessageThreadSchema
-from .models import ProviderModelSchema
 from .persons_users import PersonsT, UsersT
+from .provider_keys import ProviderKeySchema
+from .provider_models import ProviderModelSchema
 from .provider_models_pricing import ProviderModelPricingSchema
 from .provider_models_sampling import ProviderModelSamplingSchema
-from .providers import ProviderSchema
-from .user_keys import UserKeysT
+from .provider_records import ProviderSchema
 from .user_sessions import SessionsT
 from .user_skills import UserSkillsT
+from .user_spend_limit import UserSpendLimitSchema
 from .vector_store import VectorStoreSettingsT
 from .vector_store_collections import VectorStoreCollectionT
 
@@ -29,6 +30,7 @@ __all__ = [
     "AgentConfigurationSchema",
     "AgentSharingSchema",
     "Base",
+    "ProviderKeySchema",
     "ProviderModelSchema",
     "ProviderModelPricingSchema",
     "ProviderModelSamplingSchema",
@@ -41,8 +43,8 @@ __all__ = [
     "MessageThreadSchema",
     "PersonsT",  # TODO: Requires rework
     "SessionsT",  # TODO: Requires rework
-    "UserKeysT",  # TODO: Requires rework
     "UserSkillsT",  # TODO: Requires rework
+    "UserSpendLimitSchema",
     "VectorStoreSettingsT",  # TODO: Requires rework
     "VectorStoreCollectionT",  # TODO: Requires rework
     "UsersT",  # TODO: Requires rework

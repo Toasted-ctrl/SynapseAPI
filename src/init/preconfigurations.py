@@ -32,10 +32,8 @@ from database.providers import (
     insert_provider_record,
 )
 from database.schemas.clients import ClientSchema
-from database.schemas.models import ProviderModelSchema
 from database.schemas.persons_users import PersonsT, UsersT
-from database.schemas.providers import ProviderSchema
-from database.schemas.user_keys import UserKeysT
+from database.schemas.provider_models import ProviderModelSchema
 from database.session import get_db_session_ctx
 from database.vector_store import (
     VectorStoreAlreadyExistsError,
@@ -321,56 +319,6 @@ async def create_preconfigured_user_clients() -> None:
 
                 session.add(nu)
                 log.info(f"Created new user for Client '{client.get('client_id')}' ...")
-
-            await session.flush()
-
-            user_id = await session.scalar(
-                select(UsersT.id).where(
-                    UsersT.api_key_id == uuid.UUID(client.get("client_id"))
-                )
-            )
-
-            log.info(
-                f"User ID is '{user_id}' for Client '{client.get('client_id')}' ..."
-            )
-
-            api_keys = client.get("keys")
-            if api_keys == []:
-                log.info(
-                    f"No user keys configured for user with Client ID '{client.get('client_id')}', skipping key creation ..."
-                )
-
-            else:
-                for key, value in api_keys.items():
-                    provider_id = await session.scalar(
-                        select(ProviderSchema.id).where(ProviderSchema.name == key)
-                    )
-
-                    k_exists = (
-                        await session.scalars(
-                            select(UserKeysT).where(
-                                UserKeysT.provider_id == provider_id,
-                                UserKeysT.user_id == user_id,
-                            )
-                        )
-                    ).all()
-
-                    if len(k_exists) > 0:
-                        log.info(
-                            f"Key '{key}' already exists for user '{user_id}', skipping key creation ..."
-                        )
-                        continue
-
-                    else:
-                        nk = UserKeysT(
-                            user_id=user_id,
-                            provider_id=provider_id,
-                            encrypted_api_key=encrypt(value),
-                            api_key_short=value[:10],
-                        )
-
-                    session.add(nk)
-                    log.info(f"'{key}' added for user '{user_id}' ...")
 
     log.info("DONE: All user Clients configured.")
 

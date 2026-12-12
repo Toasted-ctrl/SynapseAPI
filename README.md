@@ -17,7 +17,7 @@
 > One self-hostable API for many LLM providers, with agents, memory, RAG and tools built in.
 
 > [!NOTE]
-> This document was last reviewed on 2026-12-11.
+> This document was last reviewed on 2026-12-12.
 
 SynapseAPI is a lightweight gateway that sits between your apps and the LLM providers you use. Your apps talk to a single, unified API, and SynapseAPI handles the rest: authentication, provider keys, agents, tool use, and retrieval over your own documents. It is designed to run comfortably on low-end, self-hosted hardware.
 
@@ -35,7 +35,7 @@ Every client authenticates with an API key. There are three client types:
 **Inference**
 - Chat completion (regular and streaming) through a single API, regardless of provider.
 - Decisions from a stored decision agent, by passing its `agent_id` and a state (currently Melious only).
-- Users can bring their own API keys for third-party providers.
+- Provider API keys are configured once by an admin and shared by all users, so users don't need keys of their own.
 - Local Ollama instances can be added as a provider.
 
 **Usage & Cost Tracking**
@@ -61,6 +61,7 @@ Every client authenticates with an API key. There are three client types:
 - Admins can register and remove models for each expertise (chat completion, translation, vector embedding, System One) through the API.
 - Admins can list, register, update (including enable/disable) and remove MCP servers.
 - Admins can list, register and remove providers, including internal ones such as self-hosted Ollama instances.
+- Admins can see which providers have an unexpired API key and add a key to a provider. Keys are stored encrypted and are never returned by the API.
 - Changes to models, model pricing, sampling parameters and MCP servers are audit-logged: the database records when each change was made, which database role made it and which admin made it.
 
 ## Supported LLM Providers
@@ -138,7 +139,7 @@ All endpoints are prefixed with `/api/v1`. Full interactive documentation is ava
 | Playground   | `POST, GET, PUT, DELETE /playground/decision-agent`                       | Create and manage a single decision agent       |
 | Share        | `GET, POST, DELETE /share/agent`                                          | List, grant, and revoke users' access to your agents |
 | Auth         | `GET /auth/google/login`, `GET /auth/google/callback`                     | Google login                                    |
-| User         | `GET /user/me`, `POST, DELETE /user/provider-keys`                        | Current user and your own provider API keys     |
+| User         | `GET /user/me`                                                            | Current user                                    |
 | Documents    | `GET, DELETE /documents`                                                  | List and remove uploaded documents              |
 | Skills       | `POST, GET, PUT /documents/skill`                                         | Manage skills                                   |
 | Vectors      | `POST /documents/vector-store/add`, `POST /documents/vector-store/search` | Store and search documents                      |
@@ -147,6 +148,7 @@ All endpoints are prefixed with `/api/v1`. Full interactive documentation is ava
 | Health       | `GET /root`, `GET /status`                                                | Service info and health check                   |
 | Admin        | `GET, POST /admin/models`, `PATCH, DELETE /admin/models/{id}`             | List, allow, enable/disable or remove models per Provider (Admin only) |
 | Admin        | `GET, POST, DELETE /admin/providers`                                      | List, register, or remove providers (Admin only) |
+| Admin        | `GET, POST /admin/providers/keys`                                         | View provider API key status, or add a key to a provider (Admin only) |
 | Admin        | `GET, POST, DELETE /admin/tools/mcp`, `PATCH /admin/tools/mcp/{mcp_id}`   | List (including disabled), register, update or remove MCP servers (Admin only) |
 
 ## Roadmap

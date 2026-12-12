@@ -17,10 +17,10 @@ from core.logging import get_logger
 from core.model_types import ModelType
 from database.agent import AgentNotFoundError, get_agent_configuration
 from database.models import select_provider_model_uuid_by_model_id
-from database.providers import (
-    ProviderConfiguration,
-    UserProviderRegistry,
-    get_all_provider_configurations,
+from database.provider_configurations import (
+    ProviderKeyConfiguration,
+    ProviderKeyRegistry,
+    select_all_provider_configurations,
 )
 from database.session import get_db_session
 from database.user import UserIdentity
@@ -38,7 +38,12 @@ from security.encryption import EncryptedSerializer
 from tools.get_tools import get_agent_tools
 from tools.mcp_tools import MCPUnavailableError
 
-from .helpers import ConversationSettings, get_provider_configuration, resolve_thread_id
+from .helpers import (
+    ConversationSettings,
+    get_provider_configuration,
+    resolve_thread_id,
+    resolve_user_spend,
+)
 from .models import ConversationCreate, ConversationRead, ToolCallRead
 
 router = APIRouter()
@@ -106,7 +111,7 @@ async def _open_checkpointer():
 def _build_agent(
     payload: ConversationCreate,
     settings: ConversationSettings,
-    prov: ProviderConfiguration,
+    prov: ProviderKeyConfiguration,
     tools: list[BaseTool],
     checkpointer: AsyncPostgresSaver,
 ):
@@ -170,16 +175,17 @@ async def conversation(
     session: AsyncSession = Depends(get_db_session),
 ) -> ConversationRead:
     try:
+        await resolve_user_spend(session=session, user_id=user.id)
         settings: ConversationSettings = await _resolve_settings(
             payload=payload, session=session, user_id=user.id
         )
 
-        upr: UserProviderRegistry = await get_all_provider_configurations(
-            session=session, user_id=user.id
+        registry: ProviderKeyRegistry = await select_all_provider_configurations(
+            session=session
         )
 
-        prov: ProviderConfiguration = await get_provider_configuration(
-            user_provider_registry=upr,
+        prov: ProviderKeyConfiguration = await get_provider_configuration(
+            provider_registry=registry,
             settings=settings,
             model_type=ModelType.CHAT_COMPLETION,
         )
@@ -202,7 +208,7 @@ async def conversation(
             user_vs_memories=settings.tools.user_vs_memories,
             user_vs_skills=settings.tools.user_vs_skills,
             user_id=user.id,
-            pr=upr,
+            pr=registry,
         )
 
         _check_client_tool_names(payload=payload, tools=tools)
@@ -261,16 +267,17 @@ async def conversation_stream(
     session: AsyncSession = Depends(get_db_session),
 ) -> StreamingResponse:
     try:
+        await resolve_user_spend(session=session, user_id=user.id)
         settings: ConversationSettings = await _resolve_settings(
             payload=payload, session=session, user_id=user.id
         )
 
-        upr: UserProviderRegistry = await get_all_provider_configurations(
-            session=session, user_id=user.id
+        registry: ProviderKeyRegistry = await select_all_provider_configurations(
+            session=session
         )
 
-        prov: ProviderConfiguration = await get_provider_configuration(
-            user_provider_registry=upr,
+        prov: ProviderKeyConfiguration = await get_provider_configuration(
+            provider_registry=registry,
             settings=settings,
             model_type=ModelType.CHAT_COMPLETION,
         )
@@ -293,14 +300,14 @@ async def conversation_stream(
             user_vs_memories=settings.tools.user_vs_memories,
             user_vs_skills=settings.tools.user_vs_skills,
             user_id=user.id,
-            pr=upr,
+            pr=registry,
         )
 
         _check_client_tool_names(payload=payload, tools=tools)
 
         # Resolved before streaming starts, so a thread in the wrong state gets a
         # real HTTP status. The checkpointer can't stay open until the stream
-        # starts, so the stream opens its own.
+        # starts, so the stream opens its own and rebinds the agent to it.
         async with _open_checkpointer() as checkpointer:
             agent = _build_agent(
                 payload=payload,
@@ -318,17 +325,11 @@ async def conversation_stream(
             # reported to the client as a final 'error' event instead of an HTTP status.
             try:
                 async with _open_checkpointer() as checkpointer:
-                    agent = _build_agent(
-                        payload=payload,
-                        settings=settings,
-                        prov=prov,
-                        tools=tools,
-                        checkpointer=checkpointer,
-                    )
+                    streaming_agent = agent.copy(update={"checkpointer": checkpointer})
 
                     async for event in stream_agent(
                         session=session,
-                        agent=agent,
+                        agent=streaming_agent,
                         agent_input=agent_input,
                         thread_id=thread_id,
                         user_id=user.id,
