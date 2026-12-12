@@ -31,7 +31,6 @@ router = APIRouter()
     response_model=ProviderModelsRead,
     description="Returns a list of available models, divided by Provider and model expertise.",
 )
-
 @cache(expire=1800, key_builder=cache_key_builder)
 async def get_models(
     request: Request,
