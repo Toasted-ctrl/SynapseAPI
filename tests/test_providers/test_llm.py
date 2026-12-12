@@ -137,6 +137,7 @@ class TestBuildLLM:
             stop_sequences=None,
             max_completion_tokens=1024,
             stream_usage=True,
+            use_responses_api=None,
         )
         # top_k should not be passed to ChatOpenAI
         call_kwargs = mock_chat_openai.call_args.kwargs
@@ -160,6 +161,38 @@ class TestBuildLLM:
 
         assert result == mock_instance
         mock_chat_openai.assert_called_once()
+
+    def test_build_openai_llm_responses_api(self, mock_decrypt, mock_chat_openai):
+        """use_responses_api=True forces ChatOpenAI onto the Responses API."""
+        build_llm(
+            langchain_con=LangChainCon.OPENAI,
+            model="gpt-6.3-astra",
+            base_url="https://api.openai.com/v1",
+            temperature=None,
+            top_k=None,
+            top_p=None,
+            encrypted_api_key="encrypted-openai-key",
+            use_responses_api=True,
+        )
+
+        assert mock_chat_openai.call_args.kwargs["use_responses_api"] is True
+
+    def test_build_openai_llm_responses_api_default_is_auto(
+        self, mock_decrypt, mock_chat_openai
+    ):
+        """Without the flag, LangChain's own routing is kept (None, not False), so
+        Responses-only models like gpt-5-pro still reach /v1/responses."""
+        build_llm(
+            langchain_con=LangChainCon.OPENAI,
+            model="glm-4.6",
+            base_url="https://api.z.ai/api/paas/v4",
+            temperature=None,
+            top_k=None,
+            top_p=None,
+            encrypted_api_key="encrypted-openai-key",
+        )
+
+        assert mock_chat_openai.call_args.kwargs["use_responses_api"] is None
 
     def test_build_openai_llm_missing_api_key(self, mock_chat_openai):
         """Test that ValueError is raised when API key is missing for ChatOpenAI."""

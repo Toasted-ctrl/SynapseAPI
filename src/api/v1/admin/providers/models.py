@@ -44,6 +44,14 @@ class ProviderCreate(BaseModel):
             description="The LangChain connection type to use with this Provider.",
         ),
     ]
+    use_responses_api: Annotated[
+        bool,
+        Field(
+            description="Whether ChatOpenAI should use the Responses API "
+            "(/v1/responses) instead of Chat Completions. Only enable for "
+            "Providers that implement it (e.g. OpenAI).",
+        ),
+    ] = False
     mac_address: Annotated[
         str | None,
         Field(
@@ -89,6 +97,10 @@ class ProviderRead(BaseModel):
         LangChainCon,
         Field(description="The LangChain connection type."),
     ]
+    use_responses_api: Annotated[
+        bool,
+        Field(description="Whether ChatOpenAI uses the Responses API."),
+    ] = False
     mac_address: Annotated[
         str | None,
         Field(description="Optional MAC address associated with the Provider."),

@@ -129,6 +129,7 @@ def _build_agent(
         stop_sequence=settings.stop_sequence,
         checkpointer=checkpointer,
         client_tools=payload.client_tools,
+        use_responses_api=prov.use_responses_api,
     )
 
 

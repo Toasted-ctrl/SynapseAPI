@@ -32,6 +32,7 @@ class ProviderKeyConfiguration:
         langchain_con: The LangChain connection type to use
         internal: Whether the Provider is internal (True) or external (False)
         requires_api_key: Whether the Provider needs an API key
+        use_responses_api: Whether ChatOpenAI should use the Responses API
         api_key_configured: True if the Provider requires an API key and has an
             unexpired one
         encrypted_api_key: The encrypted API key, None if no unexpired key
@@ -48,6 +49,7 @@ class ProviderKeyConfiguration:
     internal: bool
     requires_api_key: bool
     api_key_configured: bool
+    use_responses_api: bool = False
     encrypted_api_key: str | None = None
     api_key_short: str | None = None
     api_key_id: UUID | None = None
@@ -127,6 +129,7 @@ async def select_all_provider_configurations(
                 ProviderSchema.langchain_con,
                 ProviderSchema.internal,
                 ProviderSchema.requires_api_key,
+                ProviderSchema.use_responses_api,
                 ProviderKeySchema.id.label("api_key_id"),
                 ProviderKeySchema.encrypted_api_key,
                 ProviderKeySchema.api_key_short,
@@ -159,6 +162,7 @@ async def select_all_provider_configurations(
             internal=r.internal,
             requires_api_key=r.requires_api_key,
             api_key_configured=r.requires_api_key and r.api_key_id is not None,
+            use_responses_api=r.use_responses_api,
             encrypted_api_key=r.encrypted_api_key,
             api_key_short=r.api_key_short,
             api_key_id=r.api_key_id,

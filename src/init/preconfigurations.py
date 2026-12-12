@@ -117,6 +117,7 @@ async def create_preconfigured_providers() -> None:
                     base_url=provider.get("base_url"),
                     internal=provider.get("internal"),
                     requires_api_key=provider.get("requires_api_key"),
+                    use_responses_api=provider.get("use_responses_api", False),
                     host=provider.get("host"),
                     mac_address=provider.get("mac_address"),
                 )

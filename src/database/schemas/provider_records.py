@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import UUID, Boolean, DateTime, String, func, text
+from sqlalchemy import UUID, Boolean, DateTime, String, false, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base
@@ -27,6 +27,12 @@ class ProviderSchema(Base):
     internal: Mapped[bool] = mapped_column(Boolean, nullable=False)
 
     requires_api_key: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+    # Send ChatOpenAI requests to /v1/responses instead of /v1/chat/completions.
+    # Only for Providers that implement the Responses API (OpenAI itself).
+    use_responses_api: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=false()
+    )
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=False), nullable=False, server_default=func.now()

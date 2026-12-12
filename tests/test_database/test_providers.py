@@ -35,6 +35,7 @@ def _provider_row(
         internal=internal,
         requires_api_key=not internal if requires_api_key is None else requires_api_key,
         langchain_con="ChatOllama" if internal else "ChatOpenAI",
+        use_responses_api=extra.pop("use_responses_api", False),
         mac_address=mac_address,
         host=host,
         **extra,

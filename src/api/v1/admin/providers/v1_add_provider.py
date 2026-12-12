@@ -46,6 +46,7 @@ async def admin_add_provider(
             internal=provider.internal,
             requires_api_key=provider.requires_api_key,
             langchain_con=provider.langchain_con,
+            use_responses_api=provider.use_responses_api,
             session=session,
             mac_address=provider.mac_address,
             host=provider.host,

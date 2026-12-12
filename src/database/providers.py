@@ -19,6 +19,7 @@ class ProviderRecord:
     internal: bool
     requires_api_key: bool
     langchain_con: str
+    use_responses_api: bool = False
     mac_address: str | None = None
     host: str | None = None
 
@@ -47,6 +48,7 @@ async def insert_provider_record(
     mac_address: str | None = None,
     host: str | None = None,
     id: uuid.UUID | None = None,
+    use_responses_api: bool = False,
 ) -> ProviderRecord:
     """Inserts a new ProviderRecord into the database after checking for duplicates.
 
@@ -65,6 +67,8 @@ async def insert_provider_record(
         host: Optional hostname associated with the ProviderRecord. Defaults to None.
         id: Optional fixed UUID for the ProviderRecord. Provider API keys reference this ID, so
             preconfigured Providers pass a stable one. Generated when None.
+        use_responses_api: Whether ChatOpenAI should use the Responses API (/v1/responses)
+            for this ProviderRecord. Only set for Providers that implement it. Defaults to False.
 
     Returns:
         ProviderRecord: A ProviderRecord dataclass instance containing the newly created ProviderRecord's attributes,
@@ -111,6 +115,7 @@ async def insert_provider_record(
         mac_address=mac_address,
         internal=internal,
         requires_api_key=requires_api_key,
+        use_responses_api=use_responses_api,
         host=host,
     )
     if id is not None:
@@ -126,6 +131,7 @@ async def insert_provider_record(
         internal=p.internal,
         requires_api_key=p.requires_api_key,
         langchain_con=p.langchain_con,
+        use_responses_api=p.use_responses_api,
         mac_address=p.mac_address,
         host=p.host,
     )
@@ -171,6 +177,7 @@ async def delete_provider_record_by_id(
         internal=exists.internal,
         requires_api_key=exists.requires_api_key,
         langchain_con=exists.langchain_con,
+        use_responses_api=exists.use_responses_api,
         mac_address=exists.mac_address,
         host=exists.host,
     )
@@ -217,7 +224,7 @@ async def get_all_provider_records(session: AsyncSession) -> list[ProviderRecord
     Returns:
         list[ProviderRecord]: A list of ProviderRecord dataclass instances, each containing
             the attributes (id, name, base_url, internal, requires_api_key, langchain_con,
-            mac_address, host) of each Provider from the database.
+            use_responses_api, mac_address, host) of each Provider from the database.
 
     Raises:
         NoProvidersFoundError: If no Provider records are found in the database.
@@ -247,6 +254,7 @@ async def get_all_provider_records(session: AsyncSession) -> list[ProviderRecord
             internal=r.internal,
             requires_api_key=r.requires_api_key,
             langchain_con=r.langchain_con,
+            use_responses_api=r.use_responses_api,
             mac_address=r.mac_address,
             host=r.host,
         )
@@ -281,6 +289,7 @@ async def get_provider_record_by_name(
         internal=r.internal,
         requires_api_key=r.requires_api_key,
         langchain_con=r.langchain_con,
+        use_responses_api=r.use_responses_api,
         mac_address=r.mac_address,
         host=r.host,
     )

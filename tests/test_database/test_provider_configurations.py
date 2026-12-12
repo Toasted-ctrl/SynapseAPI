@@ -25,6 +25,7 @@ def provider_row(name, requires_api_key=True, key=False, expires_at=None, **kw):
         langchain_con=LC,
         internal=False,
         requires_api_key=requires_api_key,
+        use_responses_api=kw.get("use_responses_api", False),
         api_key_id=uuid.uuid4() if key else None,
         encrypted_api_key=f"enc:{name}" if key else None,
         api_key_short=f"{name}"[:10] if key else None,
@@ -60,6 +61,21 @@ class TestSelectAllProviderConfigurations:
         assert p.encrypted_api_key is None
         assert p.api_key_id is None
         assert reg.not_configured == ["OpenAI"]
+
+    async def test_use_responses_api_is_carried_per_provider(self):
+        session = make_session(
+            execute=[
+                [
+                    provider_row("OpenAI", use_responses_api=True),
+                    provider_row("Mistral"),
+                ]
+            ]
+        )
+
+        reg = await select_all_provider_configurations(session)
+
+        assert reg.OpenAI.use_responses_api is True
+        assert reg.Mistral.use_responses_api is False
 
     async def test_provider_not_requiring_key_is_never_not_configured(self):
         session = make_session(

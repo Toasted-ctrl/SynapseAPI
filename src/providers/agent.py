@@ -95,6 +95,7 @@ def build_agent_model(
     stop_sequence: list[str] | None = None,
     checkpointer: AsyncPostgresSaver | None = None,
     client_tools: list[ClientToolCreate] | None = None,
+    use_responses_api: bool = False,
 ) -> CompiledStateGraph:
     llm = build_llm(
         langchain_con=langchain_con,
@@ -106,6 +107,7 @@ def build_agent_model(
         max_output_tokens=max_output_tokens,
         encrypted_api_key=encrypted_api_key,
         stop_sequence=stop_sequence,
+        use_responses_api=use_responses_api,
     )
 
     # First in the list is the outermost layer, so _tool_errors_to_model sees (and

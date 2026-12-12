@@ -21,8 +21,14 @@ def build_llm(
     encrypted_api_key: str | None,
     max_output_tokens: int | None = None,
     stop_sequence: list[str] | None = None,
+    use_responses_api: bool = False,
 ) -> BaseChatModel:
-    """Construct the correct LangChain chat model for the given provider."""
+    """Construct the correct LangChain chat model for the given provider.
+
+    use_responses_api only applies to ChatOpenAI. When False, LangChain decides
+    per request (it still picks the Responses API for Responses-only models such
+    as gpt-5-pro), so this flag only ever forces it on, never off.
+    """
     common_kwargs = {
         "model": model,
         "base_url": base_url,
@@ -51,6 +57,7 @@ def build_llm(
                 stop_sequences=stop_sequence,
                 max_completion_tokens=max_output_tokens,
                 stream_usage=True,
+                use_responses_api=True if use_responses_api else None,
             )
         case LangChainCon.GOOGLE:
             if encrypted_api_key is None:
