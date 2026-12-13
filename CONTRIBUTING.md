@@ -1,7 +1,7 @@
 # Contributing to SynapseAPI
 
 > [!NOTE]
-> This document was last reviewed on 2026-11-03.
+> This document was last reviewed on 2026-12-13.
 
 PRs are welcome! This guide covers what to check before opening one and the conventions the codebase follows.
 
@@ -55,6 +55,25 @@ class AgentConfigurationRead(AgentConfigurationBase):
 ```
 
 Set the `Read` model as the route's `response_model` so the OpenAPI docs at `/docs` show the right schema.
+
+## Database function naming
+Functions in `src/database/` that query the database start with the SQL statement they run:
+
+| Prefix    | Used for                     | Example                               |
+|-----------|------------------------------|---------------------------------------|
+| `select_` | Reading rows                 | `select_model_pricing_by_model_uuid`  |
+| `insert_` | Adding rows                  | `insert_message_run_usage`            |
+| `update_` | Changing existing rows       | `update_mcp_record`                   |
+| `delete_` | Removing rows                | `delete_provider_record_by_id`        |
+
+Rules of thumb:
+
+- **Use `select_`, not `get_`, `list_` or `fetch_`.** `get_` is easy to confuse with FastAPI route handlers such as `get_my_spend`, and the SQL verb says exactly what the function does to the database.
+- **Add `_by_<column>` when the function looks rows up by a specific column,** e.g. `select_message_thread_by_thread_id`. Leave it off when the function returns every row, as in `select_mcp_records`.
+- **Name the function after what the caller gets back.** `select_exchange_rate` returns a rate, so it is a `select_`, even though it fetches and stores today's rate first if it is missing.
+- **Private helpers follow the same scheme** with a leading underscore, e.g. `_select_latest_rate`.
+
+Some older functions still use `get_`, `list_`, `create_`, `store_` or `post_`. New functions should follow the scheme above. Please rename older ones when you're working in that code anyway.
 
 ## Error and log messages
 **Raised errors don't end with a period.** Error messages often get wrapped in other text, such as `f"{e}, please contact your administrator"` or a log line, so a trailing period ends up in the middle of a sentence. This also applies to the `detail` of an `HTTPException`.
