@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
 
 import pytest
 from db_helpers import make_session, params, row
@@ -26,26 +27,26 @@ class TestInsertModelPricingByModelId:
             model_id=MODEL_ID,
             session=session,
             currency_code="USD",
-            input_m_tok=3.0,
-            cache_read_m_tok=0.3,
-            output_m_tok=15.0,
+            input_m_tok=Decimal("3.0"),
+            cache_read_m_tok=Decimal("0.3"),
+            output_m_tok=Decimal("15.0"),
         )
 
         [added] = session.added
         assert isinstance(added, ProviderModelPricingSchema)
         assert added.model_id == MODEL_ID
-        assert added.input == 3.0
-        assert added.cache_read == 0.3
-        assert added.output == 15.0
+        assert added.input == Decimal("3.0")
+        assert added.cache_read == Decimal("0.3")
+        assert added.output == Decimal("15.0")
         assert added.currency_code == "USD"
         session.flush.assert_awaited_once()
         session.refresh.assert_awaited_once_with(added)
         assert isinstance(result, ModelPricingRecord)
         assert result.model_id == MODEL_ID
         assert result.currency_code == "USD"
-        assert result.input_m_tok == 3.0
-        assert result.cache_read_m_tok == 0.3
-        assert result.output_m_tok == 15.0
+        assert result.input_m_tok == Decimal("3.0")
+        assert result.cache_read_m_tok == Decimal("0.3")
+        assert result.output_m_tok == Decimal("15.0")
         assert result.created_at is not None
         assert result.updated_at is not None
 
@@ -124,9 +125,9 @@ class TestSelectModelPricingByModelUuid:
                     created_at=created_at,
                     updated_at=updated_at,
                     currency_code="USD",
-                    input=3.0,
-                    cache_read=0.3,
-                    output=15.0,
+                    input=Decimal("3.0"),
+                    cache_read=Decimal("0.3"),
+                    output=Decimal("15.0"),
                 )
             ]
         )
@@ -138,9 +139,9 @@ class TestSelectModelPricingByModelUuid:
         assert result.created_at == created_at
         assert result.updated_at == updated_at
         assert result.currency_code == "USD"
-        assert result.input_m_tok == 3.0
-        assert result.cache_read_m_tok == 0.3
-        assert result.output_m_tok == 15.0
+        assert result.input_m_tok == Decimal("3.0")
+        assert result.cache_read_m_tok == Decimal("0.3")
+        assert result.output_m_tok == Decimal("15.0")
 
     async def test_maps_nullable_price_fields_to_none(self):
         session = make_session(
@@ -172,9 +173,9 @@ class TestSelectModelPricingByModelUuid:
                     created_at=datetime.now(),
                     updated_at=datetime.now(),
                     currency_code="USD",
-                    input=3.0,
-                    cache_read=0.3,
-                    output=15.0,
+                    input=Decimal("3.0"),
+                    cache_read=Decimal("0.3"),
+                    output=Decimal("15.0"),
                 )
             ]
         )

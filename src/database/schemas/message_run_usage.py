@@ -33,6 +33,13 @@ class MessageRunUsageSchema(Base):
 
     total_cost_usd: Mapped[Decimal] = mapped_column(Numeric, nullable=False)
 
+    # Currency the model's per-million-token prices were set in (e.g. "EUR").
+    pricing_currency_code: Mapped[str] = mapped_column(String(5), nullable=False)
+
+    # USD value of one unit of pricing_currency_code used for this run's costs;
+    # 1 when the pricing was already in USD.
+    exchange_rate_usd: Mapped[Decimal] = mapped_column(Numeric, nullable=False)
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

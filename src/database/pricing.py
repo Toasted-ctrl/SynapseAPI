@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import select
@@ -26,9 +27,9 @@ class ModelPricingRecord:
     created_at: datetime
     updated_at: datetime
     currency_code: str
-    input_m_tok: float | None = None
-    cache_read_m_tok: float | None = None
-    output_m_tok: float | None = None
+    input_m_tok: Decimal | None = None
+    cache_read_m_tok: Decimal | None = None
+    output_m_tok: Decimal | None = None
 
 
 async def insert_model_pricing_by_model_id(
@@ -36,9 +37,9 @@ async def insert_model_pricing_by_model_id(
     session: AsyncSession,
     currency_code: str,
     created_by: UUID | None = None,
-    input_m_tok: float | None = None,
-    cache_read_m_tok: float | None = None,
-    output_m_tok: float | None = None,
+    input_m_tok: Decimal | None = None,
+    cache_read_m_tok: Decimal | None = None,
+    output_m_tok: Decimal | None = None,
 ) -> ModelPricingRecord:
     """Insert per-million-token pricing for a provider model.
 

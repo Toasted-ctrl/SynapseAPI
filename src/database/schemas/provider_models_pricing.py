@@ -1,12 +1,13 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy import (
     UUID,
     DateTime,
     FetchedValue,
-    Float,
     ForeignKey,
+    Numeric,
     String,
     func,
     text,
@@ -22,11 +23,11 @@ class ProviderModelPricingSchema(Base):
 
     model_id: Mapped[uuid.UUID] = mapped_column(UUID, primary_key=True)
 
-    input: Mapped[float] = mapped_column(Float, nullable=True)
+    input: Mapped[Decimal | None] = mapped_column(Numeric, nullable=True)
 
-    cache_read: Mapped[float] = mapped_column(Float, nullable=True)
+    cache_read: Mapped[Decimal | None] = mapped_column(Numeric, nullable=True)
 
-    output: Mapped[float] = mapped_column(Float, nullable=True)
+    output: Mapped[Decimal | None] = mapped_column(Numeric, nullable=True)
 
     currency_code: Mapped[str] = mapped_column(String(5), nullable=False)
 

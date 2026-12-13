@@ -17,7 +17,7 @@
 > One self-hostable API for many LLM providers, with agents, memory, RAG and tools built in.
 
 > [!NOTE]
-> This document was last reviewed on 2026-12-12.
+> This document was last reviewed on 2026-12-13.
 
 SynapseAPI is a lightweight gateway that sits between your apps and the LLM providers you use. Your apps talk to a single, unified API, and SynapseAPI handles the rest: authentication, provider keys, agents, tool use, and retrieval over your own documents. It is designed to run comfortably on low-end, self-hosted hardware.
 
@@ -41,6 +41,10 @@ Every client authenticates with an API key. There are three client types:
 **Usage & Cost Tracking**
 - Token usage (input, cached input and output) is recorded for every conversation run (streamed and non-streamed) and every decision.
 - Each run's cost is calculated from per-model pricing (price per 1M tokens), which is preconfigured for the supported models.
+- Costs are recorded in USD. For models priced in another currency (e.g. EUR), the cost is converted using that day's exchange rate from [Frankfurter](https://frankfurter.dev), which publishes the European Central Bank's reference rates.
+- The exchange rate is fetched on the first run of the day that needs it and stored in the database, so later runs that day reuse it. If the fetch fails, the most recent stored rate is used and the next run tries again.
+- Each run records the currency its model was priced in and the exchange rate used, so its cost can be traced back.
+- Users can see their own spend (in USD) and token usage for the current or previous month, along with their spend limit.
 - Translation is not tracked, as it currently runs only on self-hosted Ollama.
 
 **Agents**
@@ -80,18 +84,19 @@ Every provider listed here has been tested and verified with a personally obtain
 
 ## Tech Stack
 
-| Component  | Role                                      |
-|------------|-------------------------------------------|
-| FastAPI    | HTTP API                                  |
-| LangChain  | Provider integrations and agent runtime   |
-| Langfuse   | Tracing and observability                 |
-| PostgreSQL | Application data and conversation threads |
-| Redis      | Session storage and caching               |
-| Qdrant     | Vector store for files, skills, memories  |
-| Firecrawl  | Web search                                |
-| GCP OAuth2 | Google login                              |
-| Docker     | Container image                           |
-| Kubernetes | Deployment (with Keel for auto-updates)   |
+| Component   | Role                                      |
+|-------------|-------------------------------------------|
+| FastAPI     | HTTP API                                  |
+| LangChain   | Provider integrations and agent runtime   |
+| Langfuse    | Tracing and observability                 |
+| PostgreSQL  | Application data and conversation threads |
+| Redis       | Session storage and caching               |
+| Qdrant      | Vector store for files, skills, memories  |
+| Firecrawl   | Web search                                |
+| Frankfurter | Daily exchange rates for cost conversion  |
+| GCP OAuth2  | Google login                              |
+| Docker      | Container image                           |
+| Kubernetes  | Deployment (with Keel for auto-updates)   |
 
 ## Quickstart
 This gets a local development server running. You will need Python 3.14, [uv](https://docs.astral.sh/uv/), and running PostgreSQL, Redis 6+ and Qdrant instances. If you don't have them yet, [SETUP.md](SETUP.md#3-run-the-required-services) shows how to start all three with Docker in under a minute. See [SETUP.md](SETUP.md) for full configuration and Kubernetes deployment.
@@ -140,6 +145,7 @@ All endpoints are prefixed with `/api/v1`. Full interactive documentation is ava
 | Share        | `GET, POST, DELETE /share/agent`                                          | List, grant, and revoke users' access to your agents |
 | Auth         | `GET /auth/google/login`, `GET /auth/google/callback`                     | Google login                                    |
 | User         | `GET /user/me`                                                            | Current user                                    |
+| User         | `GET /user/me/spend?period=current_month\|last_month`                     | Your spend, token usage and spend limit for a month (default `current_month`) |
 | Documents    | `GET, DELETE /documents`                                                  | List and remove uploaded documents              |
 | Skills       | `POST, GET, PUT /documents/skill`                                         | Manage skills                                   |
 | Vectors      | `POST /documents/vector-store/add`, `POST /documents/vector-store/search` | Store and search documents                      |
@@ -155,7 +161,6 @@ All endpoints are prefixed with `/api/v1`. Full interactive documentation is ava
 
 ### Short Term
 - [ ] Add reranker to Vector Search.
-- [ ] Convert non-USD model pricing (e.g. EUR) to USD when calculating cost.
 
 ## Contributing
 PRs are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, linting, and code conventions. For security issues, please see [SECURITY.md](SECURITY.md).

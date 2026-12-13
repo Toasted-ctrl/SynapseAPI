@@ -1,6 +1,7 @@
 import json
 import os
 import uuid
+from decimal import Decimal
 
 from sqlalchemy import select
 
@@ -421,6 +422,12 @@ def _existing_model_uuid(
     return record_id
 
 
+def _price(value: float | int | str | None) -> Decimal | None:
+    """Converts a per-million-token price from JSON to Decimal. Goes through str()
+    so a JSON 0.3 becomes Decimal("0.3"), not the float's binary approximation."""
+    return None if value is None else Decimal(str(value))
+
+
 async def create_preconfigured_model_pricing() -> None:
     """Loads init_provider_models.json and inserts the pricing of every listed model.
 
@@ -460,9 +467,9 @@ async def create_preconfigured_model_pricing() -> None:
                             model_id=record_id,
                             session=session,
                             currency_code=currency,
-                            input_m_tok=pricing.get("input"),
-                            cache_read_m_tok=pricing.get("cached_input"),
-                            output_m_tok=pricing.get("output"),
+                            input_m_tok=_price(pricing.get("input")),
+                            cache_read_m_tok=_price(pricing.get("cached_input")),
+                            output_m_tok=_price(pricing.get("output")),
                         )
                     except ModelPricingConflictError as e:
                         log.info(f"{e}, skipping.")
