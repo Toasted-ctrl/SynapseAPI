@@ -6,7 +6,7 @@ import pytest
 from db_helpers import make_session, params, row
 
 from database.schemas.user_spend_limit import UserSpendLimitSchema
-from database.user_usage_spend import (
+from database.user_usage import (
     UserSpendLimit,
     UserSpendLimitConflictError,
     UserSpendSummary,
@@ -25,7 +25,16 @@ pytestmark = pytest.mark.asyncio
 
 class TestSelectUserSpendWithinPeriod:
     async def test_returns_summed_total_for_period(self):
-        session = make_session(scalar=[Decimal("12.34")])
+        session = make_session(
+            execute=[
+                row(
+                    total_spend_usd=Decimal("12.34"),
+                    input_token_count=100,
+                    cache_read_token_count=20,
+                    output_token_count=50,
+                )
+            ]
+        )
 
         result = await select_user_spend_within_period(
             session=session, from_date=FROM_DATE, to_date=TO_DATE, user_id=USER_ID
@@ -36,25 +45,49 @@ class TestSelectUserSpendWithinPeriod:
             from_date=FROM_DATE,
             to_date=TO_DATE,
             total_spend_usd=Decimal("12.34"),
+            input_token_count=100,
+            cache_read_token_count=20,
+            output_token_count=50,
+            total_token_count=170,
         )
+        assert result.total_token_count == 170
 
     async def test_returns_zero_when_no_runs_in_period(self):
-        session = make_session(scalar=[None])
+        session = make_session(
+            execute=[
+                row(
+                    total_spend_usd=None,
+                    input_token_count=None,
+                    cache_read_token_count=None,
+                    output_token_count=None,
+                )
+            ]
+        )
 
         result = await select_user_spend_within_period(
             session=session, from_date=FROM_DATE, to_date=TO_DATE, user_id=USER_ID
         )
 
         assert result.total_spend_usd == Decimal("0")
+        assert result.total_token_count == 0
 
     async def test_filters_by_user_and_half_open_date_range(self):
-        session = make_session(scalar=[Decimal("1.00")])
+        session = make_session(
+            execute=[
+                row(
+                    total_spend_usd=Decimal("1.00"),
+                    input_token_count=1,
+                    cache_read_token_count=0,
+                    output_token_count=2,
+                )
+            ]
+        )
 
         await select_user_spend_within_period(
             session=session, from_date=FROM_DATE, to_date=TO_DATE, user_id=USER_ID
         )
 
-        bound = params(session.scalar.call_args)
+        bound = params(session.execute.call_args)
         assert USER_ID in bound
         assert FROM_DATE in bound
         assert TO_DATE in bound

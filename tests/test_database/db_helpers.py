@@ -24,6 +24,7 @@ def make_session(execute=(), scalar=(), scalars=()):
     def _execute_result(row):
         result = MagicMock()
         result.scalar_one_or_none.return_value = row
+        result.one.return_value = row
         if row is None:
             result.scalar_one.side_effect = NoResultFound()
         else:

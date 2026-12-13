@@ -16,34 +16,64 @@ log = get_logger()
 
 @dataclass(frozen=True)
 class UserSpendSummary:
-    """Aggregated USD spend for a User over a half-open [from_date, to_date) period."""
+    """Aggregated USD spend and token usage for a User over a half-open
+    [from_date, to_date) period."""
 
     user_id: UUID
     from_date: datetime
     to_date: datetime
     total_spend_usd: Decimal
+    input_token_count: int
+    cache_read_token_count: int
+    output_token_count: int
+    total_token_count: int
 
 
 async def select_user_spend_within_period(
     session: AsyncSession, from_date: datetime, to_date: datetime, user_id: UUID
 ) -> UserSpendSummary:
-    """Sums total_cost_usd across the User's message runs with created_at in
-    [from_date, to_date). Returns total_spend_usd=0 when no runs fall in the period."""
-    total = await session.scalar(
-        select(
-            func.coalesce(func.sum(MessageRunUsageSchema.total_cost_usd), Decimal("0"))
-        ).where(
-            MessageRunUsageSchema.created_at >= from_date,
-            MessageRunUsageSchema.created_at < to_date,
-            MessageRunUsageSchema.user_id == user_id,
+    """Sums total_cost_usd and token counts across the User's message runs with
+    created_at in [from_date, to_date). Returns zeros when no runs fall in the period."""
+    row = (
+        await session.execute(
+            select(
+                func.coalesce(
+                    func.sum(MessageRunUsageSchema.total_cost_usd), Decimal("0")
+                ).label("total_spend_usd"),
+                func.coalesce(
+                    func.sum(MessageRunUsageSchema.input_token_count), 0
+                ).label("input_token_count"),
+                func.coalesce(
+                    func.sum(MessageRunUsageSchema.cache_read_token_count), 0
+                ).label("cache_read_token_count"),
+                func.coalesce(
+                    func.sum(MessageRunUsageSchema.output_token_count), 0
+                ).label("output_token_count"),
+            ).where(
+                MessageRunUsageSchema.created_at >= from_date,
+                MessageRunUsageSchema.created_at < to_date,
+                MessageRunUsageSchema.user_id == user_id,
+            )
         )
+    ).one()
+    total_spend_usd = row.total_spend_usd or Decimal("0")
+    input_token_count = row.input_token_count or 0
+    cache_read_token_count = row.cache_read_token_count or 0
+    output_token_count = row.output_token_count or 0
+    total_token_count = input_token_count + cache_read_token_count + output_token_count
+    log.debug(
+        f"Spend for User {user_id} (from {from_date} to {to_date}): "
+        f"total_spend_usd={total_spend_usd}, total_token_count={total_token_count}."
     )
-    log.debug(f"Total spend for User {user_id} (from {from_date} to {to_date})={total}")
     return UserSpendSummary(
         user_id=user_id,
         from_date=from_date,
         to_date=to_date,
-        total_spend_usd=total or Decimal("0"),
+        total_spend_usd=total_spend_usd,
+        input_token_count=input_token_count,
+        cache_read_token_count=cache_read_token_count,
+        output_token_count=output_token_count,
+        total_token_count=total_token_count,
     )
 
 

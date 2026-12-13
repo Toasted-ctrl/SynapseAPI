@@ -8,7 +8,7 @@ from auth.user import authenticate_user
 from core.logging import get_logger
 from database.session import get_db_session
 from database.user import UserIdentity
-from database.user_usage_spend import (
+from database.user_usage import (
     select_user_spend_limit_by_user_id,
     select_user_spend_within_period,
 )
@@ -69,5 +69,9 @@ async def get_my_spend(
             to_date=usage.to_date,
             period=period,
             total_spend_usd=usage.total_spend_usd,
+            input_token_count=usage.input_token_count,
+            cache_read_token_count=usage.cache_read_token_count,
+            output_token_count=usage.output_token_count,
+            total_token_count=usage.total_token_count,
         ),
     )

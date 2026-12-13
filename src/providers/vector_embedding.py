@@ -16,24 +16,30 @@ def _build_embedding_model(
     dimensions: int | None = None,
     encrypted_api_key: str | None = None,
 ) -> OllamaEmbeddings | OpenAIEmbeddings:
-    """Embedding model factory."""
+    """Construct the correct LangChain embedding model for the given connector.
+
+    Returns an OllamaEmbeddings for OLLAMA connectors, or an OpenAIEmbeddings
+    for OPENAI connectors (requires encrypted_api_key, decrypted before use).
+
+    Provider quirks handled here: Mistral rejects the 'dimensions' parameter,
+    so it is dropped for Mistral base URLs; and check_embedding_ctx_length is
+    disabled for Melious and Mistral, whose APIs do not support it.
+
+    Raises:
+        ValueError: If an OpenAI connector is used without encrypted_api_key.
+        NotImplementedError: If the connector has no embedding support.
+    """
 
     common_kwargs = {"model": model, "base_url": base_url, "dimensions": dimensions}
-
+    log.debug(f"Instantiating embedding model with langchain_con {langchain_con}.")
     match langchain_con:
         case LangChainCon.OLLAMA:
-            log.debug(f"Requesting Ollama embedding model '{model}' ...")
             return OllamaEmbeddings(**common_kwargs)
-
         case LangChainCon.OPENAI:
             if encrypted_api_key is None:
                 raise ValueError("encrypted_api_key is required for OpenAIEmbeddings")
-            log.debug(f"Requesting OpenAI embedding model '{model}' ...")
-
-            # Mistral's embeddings endpoint rejects the OpenAI 'dimensions' param.
-            if "mistral" in base_url.lower():
+            if "mistral" in base_url.lower():  # Mistral rejects the 'dimensions' param.
                 common_kwargs.pop("dimensions", None)
-
             return OpenAIEmbeddings(
                 **common_kwargs,
                 openai_api_key=decrypt(encrypted_api_key),
@@ -41,11 +47,8 @@ def _build_embedding_model(
                     x in base_url.lower() for x in ("melious", "mistral")
                 ),
             )
-
         case _:
-            raise NotImplementedError(
-                f"Embedding not supported for '{langchain_con}' ..."
-            )
+            raise NotImplementedError(f"Embedding not supported for '{langchain_con}'")
 
 
 async def get_embedding(
@@ -57,13 +60,23 @@ async def get_embedding(
     dimensions: int | None = None,
     encrypted_api_key: str | None = None,
 ) -> list[float]:
-    """Retrieve embedding from indicated Provider with specified Embedding model."""
+    """Generate a vector embedding for the prompt via the given provider and model.
+
+    The model is first validated against the provider's configured
+    VECTOR_EMBEDDING models, then instantiated with _build_embedding_model
+    and queried asynchronously.
+
+    Returns:
+        The embedding vector as a list of floats.
+
+    Raises:
+        ValueError: If the model is not a recognized embedding model for the provider.
+    """
 
     if model not in await model_config.models(provider, ModelType.VECTOR_EMBEDDING):
         raise ValueError(
-            f"'{model}' is not recognized as embedding model for Provider '{provider}' ..."
+            f"Model {model} not recognized as embedding model by Provider {provider}"
         )
-
     embedding = _build_embedding_model(
         langchain_con=langchain_con,
         model=model,
@@ -71,11 +84,6 @@ async def get_embedding(
         dimensions=dimensions,
         encrypted_api_key=encrypted_api_key,
     )
-
-    log.debug("Embedding Model constructed, generating embedding ...")
-
     result = await embedding.aembed_query(prompt)
-
-    log.debug(f"Embedding complete, returning {result[:5]}...")
-
+    log.debug(f"Embedding completed (starts with {result[:3]}), returning embedding.")
     return result

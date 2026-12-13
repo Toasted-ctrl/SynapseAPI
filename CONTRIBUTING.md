@@ -55,3 +55,21 @@ class AgentConfigurationRead(AgentConfigurationBase):
 ```
 
 Set the `Read` model as the route's `response_model` so the OpenAPI docs at `/docs` show the right schema.
+
+## Error and log messages
+**Raised errors don't end with a period.** Error messages often get wrapped in other text, such as `f"{e}, please contact your administrator"` or a log line, so a trailing period ends up in the middle of a sentence. This also applies to the `detail` of an `HTTPException`.
+
+**Log messages end with a period.** A log line is a complete message on its own. Use `...` instead for a step that is still in progress, such as `"Receiving Callback from Google's OAuth service..."`.
+
+```python
+raise ProviderNotFoundError(f"Provider '{name}' does not exist")
+
+log.info("Required tables created or already exist.")
+
+try:
+    ...
+except ProviderNotFoundError as e:
+    log.warning(f"Skipping sync: {e}.")
+```
+
+Some older messages don't follow this yet. Please fix them when you're working in that code anyway.
