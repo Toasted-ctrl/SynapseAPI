@@ -3,11 +3,22 @@ import uuid
 import pytest
 from db_helpers import make_session, params, row
 
+from core.config import config
 from database.client import ClientType
 from database.schemas.persons_users import UsersT
-from database.user import User, UserDetails, get_or_store_user, get_user_by_user_id
+from database.user import (
+    User,
+    UserClientDetails,
+    UserDetails,
+    get_or_store_user,
+    get_user_by_user_id,
+    select_users_by_email,
+)
+from security.hmac import hash_hmac
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("fake_crypto")]
+
+EMAIL = "jane@example.com"
 
 
 class TestGetUserByUserId:
@@ -31,6 +42,50 @@ class TestGetUserByUserId:
         await get_user_by_user_id(session=session, user_id=user_id)
 
         assert params(session.execute.await_args) == [user_id]
+
+
+class TestSelectUsersByEmail:
+    async def test_returns_users_with_their_clients(self):
+        user_id, person_id, client_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+        session = make_session(
+            execute=[
+                [
+                    row(
+                        user_id=user_id,
+                        person_id=person_id,
+                        client_id=client_id,
+                        client_type="user_cli",
+                        encrypted_client_name="enc:Jane CLI",
+                    )
+                ]
+            ]
+        )
+
+        result = await select_users_by_email(session=session, email=EMAIL)
+
+        assert result == [
+            UserClientDetails(
+                user_id=user_id,
+                person_id=person_id,
+                client_id=client_id,
+                client_type=ClientType.USER_CLI,
+                client_name="Jane CLI",
+            )
+        ]
+
+    async def test_returns_empty_list_when_no_match(self):
+        session = make_session(execute=[[]])
+
+        assert await select_users_by_email(session=session, email=EMAIL) == []
+
+    async def test_filters_on_blind_index_email(self):
+        session = make_session(execute=[[]])
+
+        await select_users_by_email(session=session, email=EMAIL)
+
+        expected = hash_hmac(content=EMAIL, key=config.BLIND_INDEX_HMAC_KEY)
+        assert expected in params(session.execute.await_args)
+        assert EMAIL not in params(session.execute.await_args)
 
 
 class TestGetOrStoreUser:

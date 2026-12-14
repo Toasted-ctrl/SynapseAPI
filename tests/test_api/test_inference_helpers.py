@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.v1.inference import helpers
 from api.v1.inference.helpers import resolve_thread_id, resolve_user_spend
 from database.message_threads import ThreadNotFoundError
-from database.user_usage_spend import UserSpendLimit, UserSpendSummary
+from database.user_usage import UserSpendLimit, UserSpendSummary
 
 USER_ID = uuid.uuid4()
 THREAD_ID = uuid.uuid4()
@@ -101,6 +101,10 @@ class TestResolveUserSpend:
                 from_date=from_date,
                 to_date=to_date,
                 total_spend_usd=select_spend.total,
+                input_token_count=0,
+                cache_read_token_count=0,
+                output_token_count=0,
+                total_token_count=0,
             )
 
         select_spend = AsyncMock(side_effect=_spend)

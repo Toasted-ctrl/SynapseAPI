@@ -6,13 +6,15 @@ import pytest
 from db_helpers import make_session, params, row
 
 from database.schemas.user_spend_limit import UserSpendLimitSchema
-from database.user_usage_spend import (
+from database.user_usage import (
     UserSpendLimit,
     UserSpendLimitConflictError,
+    UserSpendLimitNotFoundError,
     UserSpendSummary,
     insert_user_spend_limit_by_user_id,
     select_user_spend_limit_by_user_id,
     select_user_spend_within_period,
+    update_user_spend_limit_by_user_id,
 )
 
 USER_ID = uuid.uuid4()
@@ -25,7 +27,16 @@ pytestmark = pytest.mark.asyncio
 
 class TestSelectUserSpendWithinPeriod:
     async def test_returns_summed_total_for_period(self):
-        session = make_session(scalar=[Decimal("12.34")])
+        session = make_session(
+            execute=[
+                row(
+                    total_spend_usd=Decimal("12.34"),
+                    input_token_count=100,
+                    cache_read_token_count=20,
+                    output_token_count=50,
+                )
+            ]
+        )
 
         result = await select_user_spend_within_period(
             session=session, from_date=FROM_DATE, to_date=TO_DATE, user_id=USER_ID
@@ -36,25 +47,49 @@ class TestSelectUserSpendWithinPeriod:
             from_date=FROM_DATE,
             to_date=TO_DATE,
             total_spend_usd=Decimal("12.34"),
+            input_token_count=100,
+            cache_read_token_count=20,
+            output_token_count=50,
+            total_token_count=170,
         )
+        assert result.total_token_count == 170
 
     async def test_returns_zero_when_no_runs_in_period(self):
-        session = make_session(scalar=[None])
+        session = make_session(
+            execute=[
+                row(
+                    total_spend_usd=None,
+                    input_token_count=None,
+                    cache_read_token_count=None,
+                    output_token_count=None,
+                )
+            ]
+        )
 
         result = await select_user_spend_within_period(
             session=session, from_date=FROM_DATE, to_date=TO_DATE, user_id=USER_ID
         )
 
         assert result.total_spend_usd == Decimal("0")
+        assert result.total_token_count == 0
 
     async def test_filters_by_user_and_half_open_date_range(self):
-        session = make_session(scalar=[Decimal("1.00")])
+        session = make_session(
+            execute=[
+                row(
+                    total_spend_usd=Decimal("1.00"),
+                    input_token_count=1,
+                    cache_read_token_count=0,
+                    output_token_count=2,
+                )
+            ]
+        )
 
         await select_user_spend_within_period(
             session=session, from_date=FROM_DATE, to_date=TO_DATE, user_id=USER_ID
         )
 
-        bound = params(session.scalar.call_args)
+        bound = params(session.execute.call_args)
         assert USER_ID in bound
         assert FROM_DATE in bound
         assert TO_DATE in bound
@@ -97,6 +132,35 @@ class TestInsertUserSpendLimitByUserId:
         [added] = session.added
         assert added.has_limit is False
 
+    async def test_records_created_by_admin(self):
+        session = make_session(execute=[None])
+
+        await insert_user_spend_limit_by_user_id(
+            session=session,
+            user_id=USER_ID,
+            spend_limit_usd=Decimal("10"),
+            has_limit=True,
+            created_by=OTHER_USER_ID,
+        )
+
+        [added] = session.added
+        assert added.created_by == OTHER_USER_ID
+        assert added.updated_by == OTHER_USER_ID
+
+    async def test_created_by_defaults_to_none(self):
+        session = make_session(execute=[None])
+
+        await insert_user_spend_limit_by_user_id(
+            session=session,
+            user_id=USER_ID,
+            spend_limit_usd=Decimal("10"),
+            has_limit=True,
+        )
+
+        [added] = session.added
+        assert added.created_by is None
+        assert added.updated_by is None
+
     async def test_raises_conflict_when_limit_already_exists(self):
         existing = row(user_id=USER_ID, has_limit=True, spend_limit_usd=Decimal("10"))
         session = make_session(execute=[existing])
@@ -120,6 +184,69 @@ class TestInsertUserSpendLimitByUserId:
             user_id=USER_ID,
             spend_limit_usd=Decimal("1"),
             has_limit=True,
+        )
+
+        assert USER_ID in params(session.execute.call_args)
+        assert OTHER_USER_ID not in params(session.execute.call_args)
+
+
+class TestUpdateUserSpendLimitByUserId:
+    def existing_limit(self) -> UserSpendLimitSchema:
+        return UserSpendLimitSchema(
+            user_id=USER_ID, has_limit=True, spend_limit_usd=Decimal("10")
+        )
+
+    async def test_updates_and_returns_spend_limit(self):
+        existing = self.existing_limit()
+        session = make_session(execute=[existing])
+
+        result = await update_user_spend_limit_by_user_id(
+            session=session,
+            user_id=USER_ID,
+            spend_limit_usd=Decimal("200"),
+            has_limit=False,
+            updated_by=OTHER_USER_ID,
+        )
+
+        assert result == UserSpendLimit(
+            user_id=USER_ID, has_limit=False, spend_limit_usd=Decimal("200")
+        )
+        assert existing.has_limit is False
+        assert existing.spend_limit_usd == Decimal("200")
+        assert existing.updated_by == OTHER_USER_ID
+        session.flush.assert_awaited_once()
+        session.refresh.assert_awaited_once_with(existing)
+
+    async def test_partial_update_leaves_other_fields_unchanged(self):
+        existing = self.existing_limit()
+        session = make_session(execute=[existing])
+
+        result = await update_user_spend_limit_by_user_id(
+            session=session, user_id=USER_ID, spend_limit_usd=Decimal("99")
+        )
+
+        assert result == UserSpendLimit(
+            user_id=USER_ID, has_limit=True, spend_limit_usd=Decimal("99")
+        )
+        assert existing.has_limit is True
+        assert existing.updated_by is None
+
+    async def test_raises_not_found_when_no_limit_configured(self):
+        session = make_session(execute=[None])
+
+        with pytest.raises(UserSpendLimitNotFoundError, match=str(USER_ID)):
+            await update_user_spend_limit_by_user_id(
+                session=session, user_id=USER_ID, spend_limit_usd=Decimal("200")
+            )
+
+        session.flush.assert_not_awaited()
+        session.refresh.assert_not_awaited()
+
+    async def test_select_filters_by_user_id(self):
+        session = make_session(execute=[self.existing_limit()])
+
+        await update_user_spend_limit_by_user_id(
+            session=session, user_id=USER_ID, has_limit=False
         )
 
         assert USER_ID in params(session.execute.call_args)

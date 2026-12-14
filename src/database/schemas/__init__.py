@@ -8,6 +8,7 @@ from .agent_configurations import AgentConfigurationSchema
 from .agent_sharing import AgentSharingSchema
 from .base import Base
 from .clients import ClientSchema
+from .currency_exchange_rates import CurrencyExchangeRateSchema
 from .documents_user import DocumentsUsersT
 from .mcps import MCPSchema
 from .message_run_content import MessageRunContentSchema
@@ -36,6 +37,7 @@ __all__ = [
     "ProviderModelSamplingSchema",
     "ProviderSchema",
     "ClientSchema",
+    "CurrencyExchangeRateSchema",
     "DocumentsUsersT",  # TODO: Requires rework
     "MCPSchema",
     "MessageRunContentSchema",

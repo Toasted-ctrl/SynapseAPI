@@ -1,5 +1,6 @@
 import uuid
 from contextlib import asynccontextmanager
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -284,9 +285,26 @@ class TestCreatePreconfiguredModelPricing:
         kwargs = db.insert.await_args.kwargs
         assert kwargs["model_id"] == model_uuid
         assert kwargs["currency_code"] == "EUR"
-        assert kwargs["input_m_tok"] == 0.2
-        assert kwargs["cache_read_m_tok"] == 0.01
-        assert kwargs["output_m_tok"] == 1.0
+        assert kwargs["input_m_tok"] == Decimal("0.2")
+        assert kwargs["cache_read_m_tok"] == Decimal("0.01")
+        assert kwargs["output_m_tok"] == Decimal("1.0")
+
+    async def test_prices_are_exact_decimals(self, db):
+        # 0.1 and 0.7 have no exact float form; Decimal(0.1) would be
+        # 0.1000000000000000055511151231257827...
+        pricing = {**PRICING, "input": 0.1, "cached_input": 0.7, "output": 2}
+        db.set_data(self._models(a={"id": str(db.ids[0]), "pricing": pricing}))
+
+        await pre.create_preconfigured_model_pricing()
+
+        kwargs = db.insert.await_args.kwargs
+        assert kwargs["input_m_tok"] == Decimal("0.1")
+        assert kwargs["cache_read_m_tok"] == Decimal("0.7")
+        assert kwargs["output_m_tok"] == Decimal(2)
+        assert all(
+            type(kwargs[k]) is Decimal
+            for k in ("input_m_tok", "cache_read_m_tok", "output_m_tok")
+        )
 
     async def test_null_prices_are_passed_as_none(self, db):
         pricing = {**PRICING, "cached_input": None}

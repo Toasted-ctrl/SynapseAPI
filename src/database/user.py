@@ -5,9 +5,13 @@ from sqlalchemy import select
 from sqlalchemy.exc import MultipleResultsFound, NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.config import config
 from core.logging import get_logger
 from database.client import ClientType
-from database.schemas.persons_users import UsersT
+from database.schemas.clients import ClientSchema
+from database.schemas.persons_users import PersonsT, UsersT
+from security.encryption import decrypt
+from security.hmac import hash_hmac
 
 log = get_logger()
 
@@ -31,6 +35,51 @@ async def get_user_by_user_id(
         return None
 
     return UserDetails(user_id=user.id, person_id=user.person_id)
+
+
+@dataclass(frozen=True)
+class UserClientDetails:
+    """A User together with the Client (web app, CLI or service account)
+    that the User belongs to."""
+
+    user_id: UUID
+    person_id: UUID
+    client_id: UUID
+    client_type: ClientType
+    client_name: str
+
+
+async def select_users_by_email(
+    session: AsyncSession, email: str
+) -> list[UserClientDetails]:
+    """Retrieves all Users whose Person has the given email address, together
+    with the Client each User belongs to. A Person may have multiple Users
+    (e.g. one per Client), so a list is returned."""
+    blind_index_email = hash_hmac(content=email, key=config.BLIND_INDEX_HMAC_KEY)
+    rows = (
+        await session.execute(
+            select(
+                UsersT.id.label("user_id"),
+                UsersT.person_id.label("person_id"),
+                ClientSchema.id.label("client_id"),
+                ClientSchema.client_type.label("client_type"),
+                ClientSchema.encrypted_client_name.label("encrypted_client_name"),
+            )
+            .join(PersonsT, UsersT.person_id == PersonsT.id)
+            .join(ClientSchema, UsersT.api_key_id == ClientSchema.id)
+            .where(PersonsT.blind_index_email == blind_index_email)
+        )
+    ).all()
+    return [
+        UserClientDetails(
+            user_id=r.user_id,
+            person_id=r.person_id,
+            client_id=r.client_id,
+            client_type=ClientType(r.client_type),
+            client_name=decrypt(r.encrypted_client_name),
+        )
+        for r in rows
+    ]
 
 
 @dataclass(frozen=True)

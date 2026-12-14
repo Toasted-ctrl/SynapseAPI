@@ -18,7 +18,7 @@ from database.provider_configurations import (
     ProviderKeyConfiguration,
     ProviderKeyRegistry,
 )
-from database.user_usage_spend import (
+from database.user_usage import (
     UserSpendLimit,
     UserSpendSummary,
     select_user_spend_limit_by_user_id,

@@ -1,9 +1,11 @@
 import json
 import os
 import uuid
+from decimal import Decimal
 
 from sqlalchemy import select
 
+from core.config import config
 from core.logging import get_logger
 from core.model_types import ModelType
 from database.client import (
@@ -43,6 +45,7 @@ from database.vector_store import (
 )
 from security.encryption import encrypt
 from security.hash import get_hash_sha256
+from security.hmac import hash_hmac
 
 log = get_logger()
 
@@ -287,39 +290,56 @@ async def create_preconfigured_user_clients() -> None:
                     f"Added Client '{client.get('client_name')}' to the database ..."
                 )
 
-            p_exists = (
-                await session.scalars(
-                    select(PersonsT).where(
-                        PersonsT.id == uuid.UUID(client.get("person_id"))
-                    )
-                )
-            ).all()
+            person_id = uuid.UUID(client.get("person_id"))
+            client_id = uuid.UUID(client.get("client_id"))
 
-            if len(p_exists) > 0:
+            # A Person may own multiple Clients, so Person and User existence are checked separately.
+            p_exists = await session.scalar(
+                select(PersonsT.id).where(PersonsT.id == person_id)
+            )
+
+            if p_exists:
                 log.info(
-                    f"User with Client ID '{client.get('client_id')}' already exists, skipping person and user generation ..."
+                    f"Person '{person_id}' already exists, skipping person creation ..."
                 )
 
             else:
                 np = PersonsT(
-                    id=uuid.UUID(client.get("person_id")),
+                    id=person_id,
                     encrypted_email=encrypt(client.get("owner_email")),
                     encrypted_first_name=encrypt(client.get("first_name")),
                     encrypted_last_name=encrypt(client.get("last_name")),
-                    blind_index_email=get_hash_sha256(client.get("owner_email")),
+                    blind_index_email=hash_hmac(
+                        content=client.get("owner_email"),
+                        key=config.BLIND_INDEX_HMAC_KEY,
+                    ),
                 )
 
                 session.add(np)
+                log.info(f"Created new Person '{person_id}' ...")
 
+            u_exists = await session.scalar(
+                select(UsersT.id).where(
+                    UsersT.person_id == person_id,
+                    UsersT.api_key_id == client_id,
+                )
+            )
+
+            if u_exists:
+                log.info(
+                    f"User for Person '{person_id}' and Client '{client_id}' already exists, skipping user creation ..."
+                )
+
+            else:
                 nu = UsersT(
-                    person_id=uuid.UUID(client.get("person_id")),
-                    api_key_id=uuid.UUID(client.get("client_id")),
+                    person_id=person_id,
+                    api_key_id=client_id,
                     external_id=None,
                     login_provider=None,
                 )
 
                 session.add(nu)
-                log.info(f"Created new user for Client '{client.get('client_id')}' ...")
+                log.info(f"Created new User for Client '{client_id}' ...")
 
     log.info("DONE: All user Clients configured.")
 
@@ -421,6 +441,12 @@ def _existing_model_uuid(
     return record_id
 
 
+def _price(value: float | int | str | None) -> Decimal | None:
+    """Converts a per-million-token price from JSON to Decimal. Goes through str()
+    so a JSON 0.3 becomes Decimal("0.3"), not the float's binary approximation."""
+    return None if value is None else Decimal(str(value))
+
+
 async def create_preconfigured_model_pricing() -> None:
     """Loads init_provider_models.json and inserts the pricing of every listed model.
 
@@ -460,9 +486,9 @@ async def create_preconfigured_model_pricing() -> None:
                             model_id=record_id,
                             session=session,
                             currency_code=currency,
-                            input_m_tok=pricing.get("input"),
-                            cache_read_m_tok=pricing.get("cached_input"),
-                            output_m_tok=pricing.get("output"),
+                            input_m_tok=_price(pricing.get("input")),
+                            cache_read_m_tok=_price(pricing.get("cached_input")),
+                            output_m_tok=_price(pricing.get("output")),
                         )
                     except ModelPricingConflictError as e:
                         log.info(f"{e}, skipping.")

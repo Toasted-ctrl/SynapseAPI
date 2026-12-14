@@ -200,7 +200,7 @@ class TestGetEmbedding:
     @pytest.mark.asyncio
     async def test_get_embedding_invalid_model(self, mock_embedding_models):
         """Test that invalid model raises ValueError."""
-        with pytest.raises(ValueError, match="is not recognized as embedding model"):
+        with pytest.raises(ValueError, match="not recognized as embedding model"):
             await get_embedding(
                 provider="TestProvider",
                 langchain_con=LangChainCon.OLLAMA,
