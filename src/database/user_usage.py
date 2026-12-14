@@ -91,11 +91,20 @@ class UserSpendLimitConflictError(ValueError):
     """Raised when a spend limit already exists for the User ID."""
 
 
+class UserSpendLimitNotFoundError(LookupError):
+    """Raised when no spend limit is configured for the User ID."""
+
+
 async def insert_user_spend_limit_by_user_id(
-    session: AsyncSession, user_id: UUID, spend_limit_usd: Decimal, has_limit: bool
+    session: AsyncSession,
+    user_id: UUID,
+    spend_limit_usd: Decimal,
+    has_limit: bool,
+    created_by: UUID | None = None,
 ) -> UserSpendLimit:
     """Inserts a new spend limit row for the User and returns it. Raises
-    UserSpendLimitConflictError if a limit is already configured for user_id."""
+    UserSpendLimitConflictError if a limit is already configured for user_id.
+    created_by records the Admin who configured the limit."""
     exists = (
         await session.execute(
             select(UserSpendLimitSchema).where(UserSpendLimitSchema.user_id == user_id)
@@ -106,13 +115,54 @@ async def insert_user_spend_limit_by_user_id(
             f"Spend limit already configured for User {user_id}"
         )
     spend_limit = UserSpendLimitSchema(
-        user_id=user_id, has_limit=has_limit, spend_limit_usd=spend_limit_usd
+        user_id=user_id,
+        has_limit=has_limit,
+        spend_limit_usd=spend_limit_usd,
+        created_by=created_by,
+        updated_by=created_by,
     )
     session.add(spend_limit)
     await session.flush()
     await session.refresh(spend_limit)
     log.debug(
         f"Spend limit added for User {spend_limit.user_id}: has_limit={spend_limit.has_limit}, spend_limit_usd={spend_limit.spend_limit_usd}."
+    )
+    return UserSpendLimit(
+        user_id=spend_limit.user_id,
+        has_limit=spend_limit.has_limit,
+        spend_limit_usd=spend_limit.spend_limit_usd,
+    )
+
+
+async def update_user_spend_limit_by_user_id(
+    session: AsyncSession,
+    user_id: UUID,
+    spend_limit_usd: Decimal | None = None,
+    has_limit: bool | None = None,
+    updated_by: UUID | None = None,
+) -> UserSpendLimit:
+    """Updates an existing spend limit row for the User and returns it. Fields
+    left as None are unchanged. Raises UserSpendLimitNotFoundError if no limit
+    is configured for user_id."""
+    spend_limit = (
+        await session.execute(
+            select(UserSpendLimitSchema).where(UserSpendLimitSchema.user_id == user_id)
+        )
+    ).scalar_one_or_none()
+    if not spend_limit:
+        raise UserSpendLimitNotFoundError(
+            f"No spend limit configured for User {user_id}"
+        )
+    if spend_limit_usd is not None:
+        spend_limit.spend_limit_usd = spend_limit_usd
+    if has_limit is not None:
+        spend_limit.has_limit = has_limit
+    if updated_by is not None:
+        spend_limit.updated_by = updated_by
+    await session.flush()
+    await session.refresh(spend_limit)
+    log.debug(
+        f"Spend limit updated for User {spend_limit.user_id}: has_limit={spend_limit.has_limit}, spend_limit_usd={spend_limit.spend_limit_usd}."
     )
     return UserSpendLimit(
         user_id=spend_limit.user_id,

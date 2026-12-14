@@ -17,7 +17,7 @@
 > One self-hostable API for many LLM providers, with agents, memory, RAG and tools built in.
 
 > [!NOTE]
-> This document was last reviewed on 2026-12-13.
+> This document was last reviewed on 2026-12-14.
 
 SynapseAPI is a lightweight gateway that sits between your apps and the LLM providers you use. Your apps talk to a single, unified API, and SynapseAPI handles the rest: authentication, provider keys, agents, tool use, and retrieval over your own documents. It is designed to run comfortably on low-end, self-hosted hardware.
 
@@ -66,7 +66,8 @@ Every client authenticates with an API key. There are three client types:
 - Admins can list, register, update (including enable/disable) and remove MCP servers.
 - Admins can list, register and remove providers, including internal ones such as self-hosted Ollama instances.
 - Admins can see which providers have an unexpired API key and add a key to a provider. Keys are stored encrypted and are never returned by the API.
-- Changes to models, model pricing, sampling parameters and MCP servers are audit-logged: the database records when each change was made, which database role made it and which admin made it.
+- Admins can look up users by email and view, set, or update their spend limit in USD (including disabling the limit).
+- Changes to models, model pricing, sampling parameters, MCP servers and user spend limits are audit-logged: the database records when each change was made, which database role made it and which admin made it.
 
 ## Supported LLM Providers
 Every provider listed here has been tested and verified with a personally obtained API key.
@@ -156,11 +157,7 @@ All endpoints are prefixed with `/api/v1`. Full interactive documentation is ava
 | Admin        | `GET, POST, DELETE /admin/providers`                                      | List, register, or remove providers (Admin only) |
 | Admin        | `GET, POST /admin/providers/keys`                                         | View provider API key status, or add a key to a provider (Admin only) |
 | Admin        | `GET, POST, DELETE /admin/tools/mcp`, `PATCH /admin/tools/mcp/{mcp_id}`   | List (including disabled), register, update or remove MCP servers (Admin only) |
-
-## Roadmap
-
-### Short Term
-- [ ] Add reranker to Vector Search.
+| Admin        | `GET /admin/user-spend/users`, `GET, POST, PATCH /admin/user-spend/{user_id}` | Look up users by email; view, set or update a user's spend limit in USD (Admin only) |
 
 ## Contributing
 PRs are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, linting, and code conventions. For security issues, please see [SECURITY.md](SECURITY.md).
