@@ -1,5 +1,6 @@
 from datetime import datetime
-from typing import Annotated
+from decimal import Decimal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -25,6 +26,18 @@ ModelNameField = Annotated[
 ]
 
 
+class ProviderModelPricing(BaseModel):
+    """Pricing details of a model"""
+
+    currency_code: Annotated[
+        Literal["EUR", "USD"],
+        Field(description="Currency code for pricing.", default="USD"),
+    ]
+    ppm_input_tokens: Annotated[Decimal, Field(description="Price per million input tokens.")]
+    ppm_cache_read_tokens: Annotated[Decimal, Field(description="Price per million cache read tokens.")]
+    ppm_output_token: Annotated[Decimal, Field(description="Price per million output tokens.")]
+
+
 class ProviderModelBase(BaseModel):
     provider_id: Annotated[
         UUID, Field(description="ID of the Provider that serves the Model.")
@@ -39,7 +52,10 @@ class ProviderModelBase(BaseModel):
 
 
 class ProviderModelCreate(ProviderModelBase):
-    pass
+    pricing: Annotated[
+        ProviderModelPricing,
+        Field(description="Pricing details to set for the Model right away."),
+    ]
 
 
 class ProviderModelUpdate(BaseModel):
@@ -55,6 +71,10 @@ class ProviderModelUpdate(BaseModel):
             description="Enable (true) or disable (false) the Model on its Provider."
         ),
     ] = None
+    pricing: Annotated[
+        ProviderModelPricing | None,
+        Field(description="New pricing details for the Model. Omit to leave unchanged."),
+    ] = None
 
 
 class ProviderModelRead(ProviderModelBase):
@@ -64,6 +84,10 @@ class ProviderModelRead(ProviderModelBase):
     provider_name: Annotated[
         str, Field(description="Name of the Provider that serves the Model.")
     ]
+    pricing: Annotated[
+        ProviderModelPricing | None,
+        Field(description="Pricing details of the Model, if set."),
+    ] = None
     created_at: Annotated[datetime, Field(description="When the Model was added.")]
     updated_at: Annotated[
         datetime, Field(description="When the Model was last updated.")

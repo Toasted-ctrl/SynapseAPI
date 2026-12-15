@@ -23,7 +23,7 @@ from database.models import (
     ProviderModelExistsError,
     insert_provider_model,
 )
-from database.pricing import (
+from database.provider_model_pricing import (
     ModelPricingConflictError,
     insert_model_pricing_by_model_id,
 )

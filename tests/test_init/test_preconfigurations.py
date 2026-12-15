@@ -10,7 +10,7 @@ import init.preconfigurations as pre
 from database.client import ClientType
 from database.model_sampling import ModelSamplingValueConflictError
 from database.models import ProviderModelExistsError
-from database.pricing import ModelPricingConflictError
+from database.provider_model_pricing import ModelPricingConflictError
 from database.providers import ProviderExistsError, ProviderNotFoundError
 from init.preconfigurations import _parse_user_client_type
 

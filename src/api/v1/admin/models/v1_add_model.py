@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from auth.admin import UserAdminRecord, authorize_admin
 from core.model_types import model_config
 from database.models import ProviderModelExistsError, insert_provider_model
+from database.provider_model_pricing import insert_model_pricing_by_model_uuid
 from database.providers import ProviderNotFoundError
 from database.session import get_db_session
 
@@ -46,5 +47,14 @@ async def admin_add_model(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except ProviderModelExistsError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+    await insert_model_pricing_by_model_uuid(
+        model_uuid=created.id,
+        session=session,
+        currency_code=model.pricing.currency_code,
+        created_by=admin.id,
+        input_m_tok=model.pricing.ppm_input_tokens,
+        cache_read_m_tok=model.pricing.ppm_cache_read_tokens,
+        output_m_tok=model.pricing.ppm_output_token,
+    )
     model_config.invalidate(created.provider_name)
-    return ProviderModelRead(**asdict(created))
+    return ProviderModelRead(**asdict(created), pricing=model.pricing)

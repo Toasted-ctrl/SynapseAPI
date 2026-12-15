@@ -5,7 +5,7 @@ from decimal import Decimal
 import pytest
 from db_helpers import make_session, params, row
 
-from database.pricing import (
+from database.provider_model_pricing import (
     ModelPricingConflictError,
     ModelPricingNotFoundError,
     ModelPricingRecord,

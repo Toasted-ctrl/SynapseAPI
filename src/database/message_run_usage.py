@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.logging import get_logger
 
 from .currency_conversion import select_exchange_rate
-from .pricing import ModelPricingRecord, select_model_pricing_by_model_uuid
+from .provider_model_pricing import ModelPricingRecord, select_model_pricing_by_model_uuid
 from .schemas.message_run_usage import MessageRunUsageSchema
 
 log = get_logger()
