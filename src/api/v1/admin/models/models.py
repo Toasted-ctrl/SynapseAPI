@@ -34,14 +34,19 @@ class ProviderModelPricing(BaseModel):
         Field(description="Currency code for pricing.", default="USD"),
     ]
     ppm_input_tokens: Annotated[
-        Decimal, Field(description="Price per million input tokens.")
-    ]
+        Decimal | None,
+        Field(description="Price per million input tokens, or null if not priced."),
+    ] = None
     ppm_cache_read_tokens: Annotated[
-        Decimal, Field(description="Price per million cache read tokens.")
-    ]
+        Decimal | None,
+        Field(
+            description="Price per million cache read tokens, or null if not priced."
+        ),
+    ] = None
     ppm_output_token: Annotated[
-        Decimal, Field(description="Price per million output tokens.")
-    ]
+        Decimal | None,
+        Field(description="Price per million output tokens, or null if not priced."),
+    ] = None
 
 
 class ProviderModelBase(BaseModel):
