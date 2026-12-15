@@ -268,7 +268,7 @@ class TestCreatePreconfiguredModelPricing:
         existing = {uuid.uuid4(), uuid.uuid4()}
         seed.session.scalars = AsyncMock(return_value=iter(existing))
         insert = AsyncMock()
-        monkeypatch.setattr(pre, "insert_model_pricing_by_model_id", insert)
+        monkeypatch.setattr(pre, "insert_model_pricing_by_model_uuid", insert)
         return SimpleNamespace(
             ids=sorted(existing, key=str), insert=insert, set_data=seed.set_data
         )
@@ -283,7 +283,7 @@ class TestCreatePreconfiguredModelPricing:
         await pre.create_preconfigured_model_pricing()
 
         kwargs = db.insert.await_args.kwargs
-        assert kwargs["model_id"] == model_uuid
+        assert kwargs["model_uuid"] == model_uuid
         assert kwargs["currency_code"] == "EUR"
         assert kwargs["input_m_tok"] == Decimal("0.2")
         assert kwargs["cache_read_m_tok"] == Decimal("0.01")
@@ -331,7 +331,9 @@ class TestCreatePreconfiguredModelPricing:
 
         await pre.create_preconfigured_model_pricing()
 
-        assert [c.kwargs["model_id"] for c in db.insert.await_args_list] == [db.ids[0]]
+        assert [c.kwargs["model_uuid"] for c in db.insert.await_args_list] == [
+            db.ids[0]
+        ]
 
     async def test_missing_currency_is_skipped(self, db):
         pricing = {k: v for k, v in PRICING.items() if k != "currency"}

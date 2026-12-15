@@ -67,7 +67,9 @@ async def insert_model_pricing_by_model_uuid(
         )
     ).scalar_one_or_none()
     if exists:
-        raise ModelPricingConflictError(f"Pricing already exists for model {model_uuid}")
+        raise ModelPricingConflictError(
+            f"Pricing already exists for model {model_uuid}"
+        )
     p = ProviderModelPricingSchema(
         model_id=model_uuid,
         input=input_m_tok,
@@ -151,12 +153,16 @@ async def select_model_pricing_by_model_uuids(
     if not model_uuids:
         return {}
     rows = (
-        await session.execute(
-            select(ProviderModelPricingSchema).where(
-                ProviderModelPricingSchema.model_id.in_(model_uuids)
+        (
+            await session.execute(
+                select(ProviderModelPricingSchema).where(
+                    ProviderModelPricingSchema.model_id.in_(model_uuids)
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     return {
         p.model_id: ModelPricingRecord(
             model_id=p.model_id,

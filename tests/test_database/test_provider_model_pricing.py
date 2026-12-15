@@ -9,7 +9,7 @@ from database.provider_model_pricing import (
     ModelPricingConflictError,
     ModelPricingNotFoundError,
     ModelPricingRecord,
-    insert_model_pricing_by_model_id,
+    insert_model_pricing_by_model_uuid,
     select_model_pricing_by_model_uuid,
 )
 from database.schemas.provider_models_pricing import ProviderModelPricingSchema
@@ -23,8 +23,8 @@ class TestInsertModelPricingByModelId:
     async def test_inserts_pricing_and_returns_record(self):
         session = make_session(execute=[None])
 
-        result = await insert_model_pricing_by_model_id(
-            model_id=MODEL_ID,
+        result = await insert_model_pricing_by_model_uuid(
+            model_uuid=MODEL_ID,
             session=session,
             currency_code="USD",
             input_m_tok=Decimal("3.0"),
@@ -53,8 +53,8 @@ class TestInsertModelPricingByModelId:
     async def test_allows_unpriced_fields(self):
         session = make_session(execute=[None])
 
-        result = await insert_model_pricing_by_model_id(
-            model_id=MODEL_ID, session=session, currency_code="EUR"
+        result = await insert_model_pricing_by_model_uuid(
+            model_uuid=MODEL_ID, session=session, currency_code="EUR"
         )
 
         [added] = session.added
@@ -69,8 +69,8 @@ class TestInsertModelPricingByModelId:
         user_id = uuid.uuid4()
         session = make_session(execute=[None])
 
-        await insert_model_pricing_by_model_id(
-            model_id=MODEL_ID,
+        await insert_model_pricing_by_model_uuid(
+            model_uuid=MODEL_ID,
             session=session,
             currency_code="USD",
             created_by=user_id,
@@ -83,8 +83,8 @@ class TestInsertModelPricingByModelId:
     async def test_leaves_audit_fields_to_database_without_user(self):
         session = make_session(execute=[None])
 
-        await insert_model_pricing_by_model_id(
-            model_id=MODEL_ID, session=session, currency_code="USD"
+        await insert_model_pricing_by_model_uuid(
+            model_uuid=MODEL_ID, session=session, currency_code="USD"
         )
 
         [added] = session.added
@@ -94,8 +94,8 @@ class TestInsertModelPricingByModelId:
     async def test_duplicate_check_filters_by_model_id(self):
         session = make_session(execute=[None])
 
-        await insert_model_pricing_by_model_id(
-            model_id=MODEL_ID, session=session, currency_code="USD"
+        await insert_model_pricing_by_model_uuid(
+            model_uuid=MODEL_ID, session=session, currency_code="USD"
         )
 
         sql = str(session.execute.await_args.args[0])
@@ -106,8 +106,8 @@ class TestInsertModelPricingByModelId:
         session = make_session(execute=[row(model_id=MODEL_ID)])
 
         with pytest.raises(ModelPricingConflictError, match=str(MODEL_ID)):
-            await insert_model_pricing_by_model_id(
-                model_id=MODEL_ID, session=session, currency_code="USD"
+            await insert_model_pricing_by_model_uuid(
+                model_uuid=MODEL_ID, session=session, currency_code="USD"
             )
 
         assert session.added == []

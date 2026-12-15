@@ -25,7 +25,7 @@ from database.models import (
 )
 from database.provider_model_pricing import (
     ModelPricingConflictError,
-    insert_model_pricing_by_model_id,
+    insert_model_pricing_by_model_uuid,
 )
 from database.providers import (
     ProviderExistsError,
@@ -482,8 +482,8 @@ async def create_preconfigured_model_pricing() -> None:
                         log.warning(f"Pricing of {label} has no currency, skipping.")
                         continue
                     try:
-                        await insert_model_pricing_by_model_id(
-                            model_id=record_id,
+                        await insert_model_pricing_by_model_uuid(
+                            model_uuid=record_id,
                             session=session,
                             currency_code=currency,
                             input_m_tok=_price(pricing.get("input")),
