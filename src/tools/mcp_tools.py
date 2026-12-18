@@ -12,7 +12,7 @@ from langchain_mcp_adapters.sessions import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
-from database.mcps import get_active_mcps_by_ids
+from database.mcp_servers import select_active_mcps_by_mcp_ids
 
 log = get_logger()
 
@@ -47,7 +47,7 @@ async def get_mcp_tools(
     Raises MCPUnavailableError naming every MCP server that failed to load."""
     if not mcp_ids:
         return []
-    confs = await get_active_mcps_by_ids(session=session, mcp_ids=mcp_ids)
+    confs = await select_active_mcps_by_mcp_ids(session=session, mcp_ids=mcp_ids)
     skipped = set(mcp_ids) - {conf.id for conf in confs}
     if skipped:
         # The agent keeps working without these; it was configured with MCPs that

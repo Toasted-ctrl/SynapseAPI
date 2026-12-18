@@ -10,7 +10,8 @@ from .base import Base
 from .clients import ClientSchema
 from .currency_exchange_rates import CurrencyExchangeRateSchema
 from .documents_user import DocumentsUsersT
-from .mcps import MCPSchema
+from .mcp_access import MCPAccessSchema
+from .mcp_servers import MCPServerSchema
 from .message_run_content import MessageRunContentSchema
 from .message_run_usage import MessageRunUsageSchema
 from .message_threads import MessageThreadSchema
@@ -39,7 +40,8 @@ __all__ = [
     "ClientSchema",
     "CurrencyExchangeRateSchema",
     "DocumentsUsersT",  # TODO: Requires rework
-    "MCPSchema",
+    "MCPAccessSchema",
+    "MCPServerSchema",
     "MessageRunContentSchema",
     "MessageRunUsageSchema",
     "MessageThreadSchema",

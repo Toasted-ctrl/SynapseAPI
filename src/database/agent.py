@@ -18,7 +18,7 @@ from api.v1.playground.models import (
 from core.logging import get_logger
 from security.encryption import decrypt, encrypt
 
-from .mcps import get_active_mcps_by_ids
+from .mcp_servers import select_active_mcps_by_mcp_ids
 from .schemas.agent_configurations import AgentConfigurationSchema
 from .schemas.agent_sharing import AgentSharingSchema
 
@@ -124,7 +124,8 @@ async def _validate_references(
     exist or are disabled."""
     mcp_ids = config.tools.mcp_ids
     active = {
-        mcp.id for mcp in await get_active_mcps_by_ids(session=session, mcp_ids=mcp_ids)
+        mcp.id
+        for mcp in await select_active_mcps_by_mcp_ids(session=session, mcp_ids=mcp_ids)
     }
     unavailable = [str(mcp_id) for mcp_id in mcp_ids if mcp_id not in active]
     if unavailable:

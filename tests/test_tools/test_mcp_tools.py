@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from database.mcps import MCPRecord
+from database.mcp_servers import MCPServerRecord
 from tools.mcp_tools import MCPUnavailableError, get_mcp_tools, url_connection
 
 
@@ -32,8 +32,8 @@ class TestUrlConnection:
             url_connection(url="http://mcp", transport=transport)
 
 
-def mcp_record(name: str, transport: str = "streamable_http") -> MCPRecord:
-    return MCPRecord(
+def mcp_record(name: str, transport: str = "streamable_http") -> MCPServerRecord:
+    return MCPServerRecord(
         id=uuid.uuid4(), name=name, url=f"http://{name}", transport=transport
     )
 
@@ -47,7 +47,7 @@ class TestGetMcpTools:
 
         with (
             patch(
-                "tools.mcp_tools.get_active_mcps_by_ids",
+                "tools.mcp_tools.select_active_mcps_by_mcp_ids",
                 AsyncMock(return_value=[search, files]),
             ),
             patch("tools.mcp_tools.MultiServerMCPClient") as mock_client_class,
@@ -74,7 +74,7 @@ class TestGetMcpTools:
     async def test_returns_empty_tools_with_no_mcps(self):
         """Test that empty mcp_ids returns an empty list without creating a client."""
         with (
-            patch("tools.mcp_tools.get_active_mcps_by_ids") as mock_lookup,
+            patch("tools.mcp_tools.select_active_mcps_by_mcp_ids") as mock_lookup,
             patch("tools.mcp_tools.MultiServerMCPClient") as mock_client_class,
         ):
             result = await get_mcp_tools(session=MagicMock(), mcp_ids=[])
@@ -89,7 +89,7 @@ class TestGetMcpTools:
 
         with (
             patch(
-                "tools.mcp_tools.get_active_mcps_by_ids",
+                "tools.mcp_tools.select_active_mcps_by_mcp_ids",
                 AsyncMock(return_value=[search, files]),
             ),
             patch("tools.mcp_tools.MultiServerMCPClient") as mock_client_class,
@@ -118,7 +118,7 @@ class TestGetMcpTools:
 
         with (
             patch(
-                "tools.mcp_tools.get_active_mcps_by_ids",
+                "tools.mcp_tools.select_active_mcps_by_mcp_ids",
                 AsyncMock(return_value=[search]),
             ),
             patch("tools.mcp_tools.MultiServerMCPClient") as mock_client_class,
@@ -135,7 +135,10 @@ class TestGetMcpTools:
     async def test_returns_empty_when_all_mcps_unavailable(self):
         """Test that no client is created when every MCP is disabled or deleted."""
         with (
-            patch("tools.mcp_tools.get_active_mcps_by_ids", AsyncMock(return_value=[])),
+            patch(
+                "tools.mcp_tools.select_active_mcps_by_mcp_ids",
+                AsyncMock(return_value=[]),
+            ),
             patch("tools.mcp_tools.MultiServerMCPClient") as mock_client_class,
         ):
             result = await get_mcp_tools(session=MagicMock(), mcp_ids=[uuid.uuid4()])
@@ -151,7 +154,7 @@ class TestGetMcpTools:
 
         with (
             patch(
-                "tools.mcp_tools.get_active_mcps_by_ids",
+                "tools.mcp_tools.select_active_mcps_by_mcp_ids",
                 AsyncMock(return_value=[search, files]),
             ) as mock_lookup,
             patch("tools.mcp_tools.MultiServerMCPClient") as mock_client_class,

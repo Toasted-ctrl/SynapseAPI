@@ -8,7 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.logging import get_logger
 
 from .audit import set_audit_admin
-from .schemas.mcps import MCPSchema
+from .mcp_access import MCPError
+from .schemas.mcp_servers import MCPServerSchema
 
 log = get_logger()
 
@@ -18,46 +19,7 @@ _UNIQUE_VIOLATION = "23505"
 
 
 @dataclass(frozen=True)
-class MCP:
-    """Minimal MCP representation with ID and name only.
-
-    Attributes:
-        id: The UUID identifier of the MCP.
-        name: The name of the MCP.
-    """
-
-    id: UUID
-    name: str
-
-
-async def get_mcps(session: AsyncSession) -> list[MCP]:
-    """Returns a list of all active MCPs. Disabled MCPs are left out.
-
-    Args:
-        session: Async SQLAlchemy session.
-
-    Returns:
-        List of MCP objects with ID and name only.
-    """
-    mcps = (await session.scalars(select(MCPSchema).where(MCPSchema.is_active))).all()
-    log.debug(f"Found {len(mcps)} MCP configurations.")
-    return [MCP(id=mcp.id, name=mcp.name) for mcp in mcps]
-
-
-class MCPNotFoundError(ValueError):
-    """Raised when an MCP could not be found in the database."""
-
-    pass
-
-
-class MCPNameConflictError(ValueError):
-    """Raised when an MCP would get a name that another MCP already has."""
-
-    pass
-
-
-@dataclass(frozen=True)
-class MCPRecord:
+class MCPServerRecord:
     """Represents an MCP configuration with optional ID.
 
     Attributes:
@@ -76,27 +38,70 @@ class MCPRecord:
     id: UUID | None = None
 
 
-async def get_mcp_by_id(session: AsyncSession, mcp_id: UUID) -> MCPRecord:
-    """Returns MCP configuration based on MCP id.
+class MCPNotFoundError(MCPError):
+    """Raised when an MCP could not be found in the database."""
 
-    Args:
-        session: Async SQLAlchemy session.
-        mcp_id: The UUID of the MCP to fetch.
-
-    Returns:
-        MCPRecord with the configuration details.
-
-    Raises:
-        MCPNotFoundError: If no MCP with the given ID exists.
-    """
-    mcp = await _get_mcp_row(session, mcp_id)
-    log.debug(f"Fetched configuration details for MCP '{mcp_id}'")
-    return _to_record(mcp)
+    def __init__(self, mcp_id: UUID):
+        self.mcp_id = mcp_id
+        super().__init__(f"MCP with ID {self.mcp_id} does not exist")
 
 
-async def select_mcp_records(session: AsyncSession) -> list[MCPRecord]:
+class MCPNameConflictError(MCPError):
+    """Raised when an MCP would get a name that another MCP already has."""
+
+    def __init__(self, mcp_name: str):
+        self.mcp_name = mcp_name
+        super().__init__(f"MCP with name '{self.mcp_name}' already exists")
+
+
+def _to_record(mcp: MCPServerSchema) -> MCPServerRecord:
+    return MCPServerRecord(
+        id=mcp.id,
+        name=mcp.name,
+        url=mcp.url,
+        transport=mcp.transport,
+        is_active=mcp.is_active,
+    )
+
+
+async def _get_mcp_row(session: AsyncSession, mcp_id: UUID) -> MCPServerSchema:
+    """Raises MCPNotFoundError if no MCP with this ID exists."""
+    mcp = (
+        await session.execute(
+            select(MCPServerSchema).where(MCPServerSchema.id == mcp_id)
+        )
+    ).scalar_one_or_none()
+    if not mcp:
+        log.debug(f"MCP with ID {mcp_id} does not exist")
+        raise MCPNotFoundError(mcp_id=mcp_id)
+    return mcp
+
+
+async def _ensure_name_available(session: AsyncSession, name: str) -> None:
+    """Raises MCPNameConflictError if an MCP with this name already exists."""
+    exists = (
+        await session.execute(
+            select(MCPServerSchema).where(MCPServerSchema.name == name)
+        )
+    ).scalar_one_or_none()
+    if exists:
+        raise MCPNameConflictError(mcp_name=name)
+
+
+async def _flush_or_name_conflict(session: AsyncSession, name: str) -> None:
+    """Flushes, turning a unique name violation (e.g. from a concurrent request that
+    passed _ensure_name_available at the same time) into MCPNameConflictError."""
+    try:
+        await session.flush()
+    except IntegrityError as e:
+        if getattr(e.orig, "sqlstate", None) == _UNIQUE_VIOLATION:
+            raise MCPNameConflictError(mcp_name=name) from e
+        raise
+
+
+async def select_mcp_records(session: AsyncSession) -> list[MCPServerRecord]:
     """Returns the full configuration of all MCPs, including disabled ones, sorted
-    by name. For Admins; Users get get_mcps instead.
+    by name. For Admins.
 
     Args:
         session: Async SQLAlchemy session.
@@ -104,14 +109,16 @@ async def select_mcp_records(session: AsyncSession) -> list[MCPRecord]:
     Returns:
         MCPRecords of all MCPs.
     """
-    mcps = (await session.scalars(select(MCPSchema).order_by(MCPSchema.name))).all()
+    mcps = (
+        await session.scalars(select(MCPServerSchema).order_by(MCPServerSchema.name))
+    ).all()
     log.debug(f"Found {len(mcps)} MCP configurations.")
     return [_to_record(mcp) for mcp in mcps]
 
 
-async def get_active_mcps_by_ids(
+async def select_active_mcps_by_mcp_ids(
     session: AsyncSession, mcp_ids: list[UUID]
-) -> list[MCPRecord]:
+) -> list[MCPServerRecord]:
     """Returns the active MCPs among the given IDs, in one query.
 
     IDs of MCPs that do not exist or are disabled are left out, so callers can
@@ -128,7 +135,9 @@ async def get_active_mcps_by_ids(
         return []
     mcps = (
         await session.scalars(
-            select(MCPSchema).where(MCPSchema.id.in_(mcp_ids), MCPSchema.is_active)
+            select(MCPServerSchema).where(
+                MCPServerSchema.id.in_(mcp_ids), MCPServerSchema.is_active
+            )
         )
     ).all()
     log.debug(f"Found {len(mcps)} active MCP(s) out of {len(mcp_ids)} requested.")
@@ -137,9 +146,9 @@ async def get_active_mcps_by_ids(
 
 async def insert_mcp_record(
     session: AsyncSession,
-    mcp_config: MCPRecord,
+    mcp_config: MCPServerRecord,
     created_by: UUID | None = None,
-) -> MCPRecord:
+) -> MCPServerRecord:
     """Inserts a new MCP configuration into the database.
 
     Args:
@@ -149,13 +158,15 @@ async def insert_mcp_record(
             (e.g. init scripts); the database role is recorded either way.
 
     Returns:
-        The inserted MCPRecord with generated ID.
+        The inserted MCPServerRecord with generated ID.
 
     Raises:
         MCPNameConflictError: If an MCP with the same name already exists.
     """
     await _ensure_name_available(session, mcp_config.name)
-    mcp = MCPSchema(**asdict(mcp_config), created_by=created_by, updated_by=created_by)
+    mcp = MCPServerSchema(
+        **asdict(mcp_config), created_by=created_by, updated_by=created_by
+    )
     session.add(mcp)
     await _flush_or_name_conflict(session, mcp_config.name)
     log.info(f"Inserted MCP {mcp.name}")
@@ -170,7 +181,7 @@ async def update_mcp_record(
     transport: str | None = None,
     is_active: bool | None = None,
     updated_by: UUID | None = None,
-) -> MCPRecord:
+) -> MCPServerRecord:
     """Updates an MCP configuration. Fields left as None are not changed.
 
     Args:
@@ -185,7 +196,7 @@ async def update_mcp_record(
             database role.
 
     Returns:
-        The updated MCPRecord.
+        The updated MCPServerRecord.
 
     Raises:
         MCPNotFoundError: If no MCP with the given ID exists.
@@ -222,42 +233,21 @@ async def delete_mcp_by_id(session: AsyncSession, mcp_id: UUID) -> None:
     log.debug(f"Deleted MCP {mcp_id}")
 
 
-def _to_record(mcp: MCPSchema) -> MCPRecord:
-    return MCPRecord(
-        id=mcp.id,
-        name=mcp.name,
-        url=mcp.url,
-        transport=mcp.transport,
-        is_active=mcp.is_active,
-    )
+async def select_mcp_record_by_mcp_id(
+    session: AsyncSession, mcp_id: UUID
+) -> MCPServerRecord:
+    """Returns the full configuration of one MCP by its ID.
 
+    Args:
+        session: Async SQLAlchemy session.
+        mcp_id: The UUID of the MCP to fetch.
 
-async def _get_mcp_row(session: AsyncSession, mcp_id: UUID) -> MCPSchema:
-    """Raises MCPNotFoundError if no MCP with this ID exists."""
-    mcp = (
-        await session.execute(select(MCPSchema).where(MCPSchema.id == mcp_id))
-    ).scalar_one_or_none()
-    if not mcp:
-        log.debug(f"MCP with ID {mcp_id} does not exist")
-        raise MCPNotFoundError(f"MCP with ID {mcp_id} does not exist.")
-    return mcp
+    Returns:
+        MCPServerRecord with the configuration details.
 
-
-async def _ensure_name_available(session: AsyncSession, name: str) -> None:
-    """Raises MCPNameConflictError if an MCP with this name already exists."""
-    exists = (
-        await session.execute(select(MCPSchema).where(MCPSchema.name == name))
-    ).scalar_one_or_none()
-    if exists:
-        raise MCPNameConflictError(f"MCP with name '{name}' already exists")
-
-
-async def _flush_or_name_conflict(session: AsyncSession, name: str) -> None:
-    """Flushes, turning a unique name violation (e.g. from a concurrent request that
-    passed _ensure_name_available at the same time) into MCPNameConflictError."""
-    try:
-        await session.flush()
-    except IntegrityError as e:
-        if getattr(e.orig, "sqlstate", None) == _UNIQUE_VIOLATION:
-            raise MCPNameConflictError(f"MCP with name '{name}' already exists") from e
-        raise
+    Raises:
+        MCPNotFoundError: If no MCP with the given ID exists.
+    """
+    mcp = await _get_mcp_row(session=session, mcp_id=mcp_id)
+    log.debug(f"Fetched configuration details for MCP '{mcp_id}'")
+    return _to_record(mcp=mcp)
