@@ -151,7 +151,7 @@ All endpoints are prefixed with `/api/v1`. Full interactive documentation is ava
 | Skills       | `POST, GET, PUT /documents/skill`                                         | Manage skills                                   |
 | Vectors      | `POST /documents/vector-store/add`, `POST /documents/vector-store/search` | Store and search documents                      |
 | Providers    | `GET /providers/models`, `GET /providers/models/sampling`, `GET /providers/configuration` | Available models and provider setup |
-| Tools        | `GET /tools/mcp`                                                          | Available MCP servers                           |
+| Tools        | `GET /tools/mcp`                                                          | Active MCP servers you have access to (Admins: all) |
 | Health       | `GET /root`, `GET /status`                                                | Service info and health check                   |
 | Admin        | `GET, POST /admin/models`, `PATCH, DELETE /admin/models/{id}`             | List, allow, enable/disable or remove models per Provider (Admin only) |
 | Admin        | `GET, POST, DELETE /admin/providers`                                      | List, register, or remove providers (Admin only) |

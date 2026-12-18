@@ -16,6 +16,7 @@ from core.config import config
 from core.logging import get_logger
 from core.model_types import ModelType
 from database.agent import AgentNotFoundError, get_agent_configuration
+from database.mcp_access import select_active_mcp_servers_by_user_id
 from database.models import select_provider_model_uuid_by_model_id
 from database.provider_configurations import (
     ProviderKeyConfiguration,
@@ -66,6 +67,26 @@ def _serialize_event(event):
     return event
 
 
+async def _ensure_mcp_access(
+    user_id: UUID, mcp_ids: list[UUID], session: AsyncSession
+) -> None:
+    """Raises a 403 if any of the given MCP ids is not active or not granted to the User."""
+    if not mcp_ids:
+        return
+    allowed = {
+        mcp.id
+        for mcp in await select_active_mcp_servers_by_user_id(
+            user_id=user_id, session=session
+        )
+    }
+    denied = [str(mcp_id) for mcp_id in mcp_ids if mcp_id not in allowed]
+    if denied:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"User does not have access to MCP(s): {', '.join(denied)}",
+        )
+
+
 async def _resolve_settings(
     payload: ConversationCreate, session: AsyncSession, user_id: UUID
 ) -> ConversationSettings:
@@ -82,10 +103,12 @@ async def _resolve_settings(
         )
     if payload.model is None:
         raise ValueError("model is required when agent_id is omitted")
+    tools = payload.tools or AgentTools()
+    await _ensure_mcp_access(user_id=user_id, mcp_ids=tools.mcp_ids, session=session)
     return ConversationSettings(
         model=payload.model,
         system_prompt=payload.system_prompt,
-        tools=payload.tools or AgentTools(),
+        tools=tools,
         stop_sequence=payload.stop_sequence,
     )
 

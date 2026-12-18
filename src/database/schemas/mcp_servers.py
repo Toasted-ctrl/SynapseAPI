@@ -18,11 +18,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from .audit import attach_update_audit_trigger
 from .base import Base
 
-# TODO: We somehow need to limit access to the MCPs. Admins should be able to
-# enable or disable MCP access for specific Users.
 
-
-class MCPSchema(Base):
+class MCPServerSchema(Base):
     __tablename__ = "mcp_servers"
     __table_args__ = (
         UniqueConstraint("name", name="uq_mcp_servers_name"),
@@ -87,4 +84,4 @@ class MCPSchema(Base):
     )
 
 
-attach_update_audit_trigger(MCPSchema.__table__)
+attach_update_audit_trigger(MCPServerSchema.__table__)

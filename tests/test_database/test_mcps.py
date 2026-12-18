@@ -5,16 +5,13 @@ import pytest
 from db_helpers import make_session, params, row
 from sqlalchemy.exc import IntegrityError
 
-from database.mcps import (
-    MCP,
+from database.mcp_servers import (
     MCPNameConflictError,
     MCPNotFoundError,
-    MCPRecord,
+    MCPServerRecord,
     delete_mcp_by_id,
-    get_active_mcps_by_ids,
-    get_mcp_by_id,
-    get_mcps,
     insert_mcp_record,
+    select_active_mcps_by_mcp_ids,
     select_mcp_records,
     update_mcp_record,
 )
@@ -34,31 +31,6 @@ UNIQUE_VIOLATION = "23505"
 CHECK_VIOLATION = "23514"
 
 
-class TestGetMcps:
-    async def test_returns_all_mcps(self):
-        a, b = uuid.uuid4(), uuid.uuid4()
-        session = make_session(
-            scalars=[[row(id=a, name="search"), row(id=b, name="files")]]
-        )
-
-        assert await get_mcps(session=session) == [
-            MCP(id=a, name="search"),
-            MCP(id=b, name="files"),
-        ]
-
-    async def test_returns_empty_list_when_none(self):
-        session = make_session(scalars=[[]])
-
-        assert await get_mcps(session=session) == []
-
-    async def test_only_selects_active_mcps(self):
-        session = make_session(scalars=[[]])
-
-        await get_mcps(session=session)
-
-        assert "is_active" in str(session.scalars.await_args.args[0])
-
-
 class TestSelectMcpRecords:
     async def test_returns_full_records_including_disabled(self):
         a = mcp_row(name="files")
@@ -66,10 +38,10 @@ class TestSelectMcpRecords:
         session = make_session(scalars=[[a, b]])
 
         assert await select_mcp_records(session=session) == [
-            MCPRecord(
+            MCPServerRecord(
                 id=a.id, name="files", url="http://mcp", transport="streamable_http"
             ),
-            MCPRecord(
+            MCPServerRecord(
                 id=b.id,
                 name="search",
                 url="http://mcp",
@@ -88,26 +60,28 @@ class TestSelectMcpRecords:
         assert "ORDER BY mcp_servers.name" in stmt
 
 
-class TestGetActiveMcpsByIds:
+class TestSelectActiveMcpsByMcpIds:
     async def test_returns_records_for_found_mcps(self):
         a = mcp_row(name="search")
         b = mcp_row(name="files", transport="sse")
         session = make_session(scalars=[[a, b]])
 
-        result = await get_active_mcps_by_ids(session=session, mcp_ids=[a.id, b.id])
+        result = await select_active_mcps_by_mcp_ids(
+            session=session, mcp_ids=[a.id, b.id]
+        )
 
         assert result == [
-            MCPRecord(
+            MCPServerRecord(
                 id=a.id, name="search", url="http://mcp", transport="streamable_http"
             ),
-            MCPRecord(id=b.id, name="files", url="http://mcp", transport="sse"),
+            MCPServerRecord(id=b.id, name="files", url="http://mcp", transport="sse"),
         ]
 
     async def test_queries_given_ids_and_active_only_in_one_query(self):
         ids = [uuid.uuid4(), uuid.uuid4()]
         session = make_session(scalars=[[]])
 
-        await get_active_mcps_by_ids(session=session, mcp_ids=ids)
+        await select_active_mcps_by_mcp_ids(session=session, mcp_ids=ids)
 
         session.scalars.assert_awaited_once()
         stmt = session.scalars.await_args.args[0]
@@ -117,43 +91,14 @@ class TestGetActiveMcpsByIds:
     async def test_skips_query_for_empty_ids(self):
         session = make_session()
 
-        assert await get_active_mcps_by_ids(session=session, mcp_ids=[]) == []
+        assert await select_active_mcps_by_mcp_ids(session=session, mcp_ids=[]) == []
         session.scalars.assert_not_awaited()
-
-
-class TestGetMcpById:
-    async def test_returns_config(self):
-        mcp_id = uuid.uuid4()
-        session = make_session(
-            execute=[
-                row(
-                    id=mcp_id,
-                    name="search",
-                    url="http://mcp",
-                    transport="streamable_http",
-                    is_active=True,
-                )
-            ]
-        )
-
-        result = await get_mcp_by_id(session=session, mcp_id=mcp_id)
-
-        assert result == MCPRecord(
-            id=mcp_id, name="search", url="http://mcp", transport="streamable_http"
-        )
-        assert params(session.execute.await_args) == [mcp_id]
-
-    async def test_raises_when_not_found(self):
-        session = make_session(execute=[None])
-
-        with pytest.raises(ValueError, match="does not exist"):
-            await get_mcp_by_id(session=session, mcp_id=uuid.uuid4())
 
 
 class TestInsertMcp:
     async def test_returns_record_with_generated_id(self):
         session = make_session()
-        record = MCPRecord(
+        record = MCPServerRecord(
             name="test_mcp",
             url="http://localhost:8000",
             transport="streamable_http",
@@ -162,7 +107,7 @@ class TestInsertMcp:
         result = await insert_mcp_record(session=session, mcp_config=record)
 
         assert isinstance(result.id, uuid.UUID)
-        assert result == MCPRecord(
+        assert result == MCPServerRecord(
             id=result.id,
             name="test_mcp",
             url="http://localhost:8000",
@@ -171,7 +116,7 @@ class TestInsertMcp:
 
     async def test_adds_mcp_with_correct_fields(self):
         session = make_session()
-        record = MCPRecord(
+        record = MCPServerRecord(
             name="search",
             url="http://mcp-server",
             transport="sse",
@@ -189,7 +134,7 @@ class TestInsertMcp:
     async def test_uses_provided_id(self):
         session = make_session()
         provided_id = uuid.uuid4()
-        record = MCPRecord(
+        record = MCPServerRecord(
             id=provided_id,
             name="test",
             url="http://example.com",
@@ -212,7 +157,7 @@ class TestInsertMcp:
                 )
             ]
         )
-        record = MCPRecord(
+        record = MCPServerRecord(
             name="duplicate",
             url="http://new",
             transport="streamable_http",
@@ -224,7 +169,7 @@ class TestInsertMcp:
     async def test_sets_created_and_updated_by_to_admin(self):
         session = make_session()
         admin_id = uuid.uuid4()
-        record = MCPRecord(name="search", url="http://mcp", transport="sse")
+        record = MCPServerRecord(name="search", url="http://mcp", transport="sse")
 
         await insert_mcp_record(session=session, mcp_config=record, created_by=admin_id)
 
@@ -234,7 +179,7 @@ class TestInsertMcp:
 
     async def test_admin_columns_none_when_added_by_system(self):
         session = make_session()
-        record = MCPRecord(name="search", url="http://mcp", transport="sse")
+        record = MCPServerRecord(name="search", url="http://mcp", transport="sse")
 
         await insert_mcp_record(session=session, mcp_config=record)
 
@@ -245,7 +190,7 @@ class TestInsertMcp:
     async def test_raises_name_conflict_on_concurrent_insert(self):
         session = make_session()
         session.flush = AsyncMock(side_effect=integrity_error(UNIQUE_VIOLATION))
-        record = MCPRecord(name="race", url="http://mcp", transport="sse")
+        record = MCPServerRecord(name="race", url="http://mcp", transport="sse")
 
         with pytest.raises(MCPNameConflictError, match="already exists"):
             await insert_mcp_record(session=session, mcp_config=record)
@@ -253,7 +198,9 @@ class TestInsertMcp:
     async def test_reraises_other_integrity_errors(self):
         session = make_session()
         session.flush = AsyncMock(side_effect=integrity_error(CHECK_VIOLATION))
-        record = MCPRecord(name="bad", url="http://mcp", transport="carrier_pigeon")
+        record = MCPServerRecord(
+            name="bad", url="http://mcp", transport="carrier_pigeon"
+        )
 
         with pytest.raises(IntegrityError):
             await insert_mcp_record(session=session, mcp_config=record)
@@ -295,7 +242,7 @@ class TestUpdateMcp:
             transport="sse",
         )
 
-        assert result == MCPRecord(
+        assert result == MCPServerRecord(
             id=existing.id, name="files", url="http://new", transport="sse"
         )
 

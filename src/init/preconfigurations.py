@@ -14,7 +14,11 @@ from database.client import (
     ClientType,
     insert_client_record,
 )
-from database.mcps import MCPNameConflictError, MCPRecord, insert_mcp_record
+from database.mcp_servers import (
+    MCPNameConflictError,
+    MCPServerRecord,
+    insert_mcp_record,
+)
 from database.model_sampling import (
     ModelSamplingValueConflictError,
     insert_model_sampling_value_by_model_uuid,
@@ -506,7 +510,7 @@ async def create_preconfigured_mcps() -> None:
     async with get_db_session_ctx() as session:
         for mcp_config in data:
             try:
-                mcp_record = MCPRecord(
+                mcp_record = MCPServerRecord(
                     name=mcp_config.get("name"),
                     url=mcp_config.get("url"),
                     transport=mcp_config.get("transport"),

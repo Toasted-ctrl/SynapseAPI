@@ -5,10 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.admin import UserAdminRecord, authorize_admin
-from database.mcps import (
+from database.mcp_servers import (
     MCPNameConflictError,
     MCPNotFoundError,
-    MCPRecord,
+    MCPServerRecord,
     delete_mcp_by_id,
     insert_mcp_record,
     select_mcp_records,
@@ -62,7 +62,7 @@ async def admin_add_tools_mcp(
     try:
         mcp = await insert_mcp_record(
             session=session,
-            mcp_config=MCPRecord(**payload.model_dump()),
+            mcp_config=MCPServerRecord(**payload.model_dump()),
             created_by=admin.id,
         )
     except MCPNameConflictError as e:

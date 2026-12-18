@@ -49,3 +49,22 @@ class MCPConfigurationUpdate(BaseModel):
     transport: MCPTransport | None = None
     url: MCPUrl | None = None
     is_active: MCPIsActive | None = None
+
+
+class MCPAccessGrantCreate(BaseModel):
+    user_id: Annotated[UUID, Field(description="ID of the User to grant access to.")]
+    mcp_id: Annotated[
+        UUID, Field(description="ID of the MCP the User gains access to.")
+    ]
+
+
+class MCPAccessRead(BaseModel):
+    user_id: Annotated[UUID, Field(description="ID of the User.")]
+    mcp_id: Annotated[UUID, Field(description="ID of the MCP the User has access to.")]
+
+
+class MCPAccessUserListRead(BaseModel):
+    user_ids: Annotated[
+        list[UUID],
+        Field(description="IDs of the Users that have access to the MCP."),
+    ]
