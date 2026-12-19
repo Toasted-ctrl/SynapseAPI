@@ -80,6 +80,7 @@ Every provider listed here has been tested and verified with a personally obtain
 - Grok / xAI
 - Lyceum Technology
 - Melious
+- MiniMax
 - Mistral
 - Ollama (self-hosted)
 - OpenAI
