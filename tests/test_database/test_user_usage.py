@@ -7,11 +7,13 @@ from db_helpers import make_session, params, row
 
 from database.schemas.user_spend_limit import UserSpendLimitSchema
 from database.user_usage import (
+    ModelUsageSummary,
     UserSpendLimit,
     UserSpendLimitConflictError,
     UserSpendLimitNotFoundError,
     UserSpendSummary,
     insert_user_spend_limit_by_user_id,
+    select_total_spend,
     select_user_spend_limit_by_user_id,
     select_user_spend_within_period,
     update_user_spend_limit_by_user_id,
@@ -288,3 +290,72 @@ class TestSelectUserSpendLimitByUserId:
 
         assert USER_ID in params(session.execute.call_args)
         assert OTHER_USER_ID not in params(session.execute.call_args)
+
+
+class TestSelectTotalSpend:
+    MODEL_UUID = uuid.uuid4()
+
+    def model_row(self, **overrides):
+        values = dict(
+            model_uuid=self.MODEL_UUID,
+            model_name="model-a",
+            provider_name="provider-a",
+            total_spend_usd=Decimal("3.50"),
+            input_token_count=100,
+            cache_read_token_count=10,
+            output_token_count=40,
+        )
+        values.update(overrides)
+        return row(**values)
+
+    async def test_returns_per_model_summary(self):
+        session = make_session(execute=[[self.model_row()]])
+
+        result = await select_total_spend(
+            session=session, from_date=FROM_DATE, to_date=TO_DATE
+        )
+
+        assert result == [
+            ModelUsageSummary(
+                model_uuid=self.MODEL_UUID,
+                model_name="model-a",
+                provider_name="provider-a",
+                total_spend_usd=Decimal("3.50"),
+                input_token_count=100,
+                cache_read_token_count=10,
+                output_token_count=40,
+                total_token_count=150,
+            )
+        ]
+
+    async def test_returns_empty_list_when_no_runs_in_period(self):
+        session = make_session(execute=[[]])
+
+        result = await select_total_spend(
+            session=session, from_date=FROM_DATE, to_date=TO_DATE
+        )
+
+        assert result == []
+
+    async def test_does_not_filter_by_user_when_user_id_omitted(self):
+        session = make_session(execute=[[]])
+
+        await select_total_spend(session=session, from_date=FROM_DATE, to_date=TO_DATE)
+
+        bound = params(session.execute.call_args)
+        assert FROM_DATE in bound
+        assert TO_DATE in bound
+        assert USER_ID not in bound
+
+    async def test_filters_by_user_when_user_id_given(self):
+        session = make_session(execute=[[]])
+
+        await select_total_spend(
+            session=session, from_date=FROM_DATE, to_date=TO_DATE, user_id=USER_ID
+        )
+
+        bound = params(session.execute.call_args)
+        assert USER_ID in bound
+        assert OTHER_USER_ID not in bound
+        assert FROM_DATE in bound
+        assert TO_DATE in bound

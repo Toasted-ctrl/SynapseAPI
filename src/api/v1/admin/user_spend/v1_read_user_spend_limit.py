@@ -15,7 +15,7 @@ router = APIRouter()
 
 
 @router.get(
-    "/admin/user-spend/{user_id}",
+    "/admin/user-spend/limit/{user_id}",
     tags=["Admin / User Spend"],
     description="Get a User's current spend limit. If no limit is configured, a "
     "restricted limit of $0 (has_limit=True) is returned. Requires Admin permissions.",

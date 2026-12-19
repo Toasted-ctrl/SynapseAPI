@@ -11,8 +11,8 @@ router = APIRouter()
 
 
 @router.get(
-    "/admin/user-spend/users",
-    tags=["Admin / User Spend"],
+    "/admin/users",
+    tags=["Admin / Users"],
     description="Find the User ID(s) registered with the given email address, "
     "together with the Client (web_app, user_cli or service_account) each User "
     "belongs to. Requires Admin permissions.",

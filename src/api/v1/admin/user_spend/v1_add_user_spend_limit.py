@@ -18,7 +18,7 @@ router = APIRouter()
 
 
 @router.post(
-    "/admin/user-spend/{user_id}",
+    "/admin/user-spend/limit/{user_id}",
     tags=["Admin / User Spend"],
     description="Configure a spend limit for a User. Requires Admin permissions.",
     response_model=UserSpendLimitRead,
