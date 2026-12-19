@@ -1,33 +1,9 @@
+from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, Field
-
-from database.client import ClientType
-
-
-class AdminUserRead(BaseModel):
-    user_id: Annotated[UUID, Field(description="ID of the User.")]
-    client_id: Annotated[
-        UUID, Field(description="ID of the Client the User belongs to.")
-    ]
-    client_type: Annotated[
-        ClientType,
-        Field(
-            description="Type of the Client the User belongs to (web_app, user_cli or service_account)."
-        ),
-    ]
-    client_name: Annotated[
-        str, Field(description="Name of the Client the User belongs to.")
-    ]
-
-
-class AdminUserListRead(BaseModel):
-    users: Annotated[
-        list[AdminUserRead],
-        Field(description="Users registered with the looked-up email address."),
-    ]
 
 
 class UserSpendLimitCreate(BaseModel):
@@ -60,4 +36,61 @@ class UserSpendLimitRead(BaseModel):
     ]
     has_limit: Annotated[
         bool, Field(description="Whether the spend limit is enforced for the User.")
+    ]
+
+
+class ModelUsageSummaryRead(BaseModel):
+    model_uuid: Annotated[UUID, Field(description="ID of the ProviderModel.")]
+    model_name: Annotated[str, Field(description="Name of the ProviderModel.")]
+    provider_name: Annotated[str, Field(description="Name of the Provider.")]
+    total_spend_usd: Annotated[
+        Decimal, Field(description="Total spend in USD for this model in the period.")
+    ]
+    input_token_count: Annotated[
+        int, Field(description="Total input tokens consumed in the period.")
+    ]
+    cache_read_token_count: Annotated[
+        int, Field(description="Total cache read tokens consumed in the period.")
+    ]
+    output_token_count: Annotated[
+        int, Field(description="Total output tokens consumed in the period.")
+    ]
+    total_token_count: Annotated[
+        int, Field(description="Sum of input, cache read, and output tokens.")
+    ]
+
+
+class AggregateSpendSummaryRead(BaseModel):
+    from_date: Annotated[
+        datetime, Field(description="Start of the period (inclusive).")
+    ]
+    to_date: Annotated[datetime, Field(description="End of the period (exclusive).")]
+    period: Annotated[str, Field(description="The requested SpendPeriod.")]
+    total_spend_usd: Annotated[
+        Decimal, Field(description="Total spend in USD across all models.")
+    ]
+    total_token_count: Annotated[
+        int, Field(description="Total tokens across all models.")
+    ]
+    models: Annotated[
+        list[ModelUsageSummaryRead],
+        Field(
+            description="Per-model usage breakdown, ordered by total spend descending."
+        ),
+    ]
+
+
+class SpendLimitRead(BaseModel):
+    spend_limit_usd: Annotated[
+        Decimal, Field(description="Maximum allowed spend in USD.")
+    ]
+    has_limit: Annotated[
+        bool, Field(description="Whether the spend limit is enforced for the User.")
+    ]
+
+
+class UserSpendSummaryRead(AggregateSpendSummaryRead):
+    user_id: Annotated[UUID, Field(description="ID of the User.")]
+    limit: Annotated[
+        SpendLimitRead, Field(description="The User's current spend limit.")
     ]

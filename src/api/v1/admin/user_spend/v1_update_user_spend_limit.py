@@ -18,7 +18,7 @@ router = APIRouter()
 
 
 @router.patch(
-    "/admin/user-spend/{user_id}",
+    "/admin/user-spend/limit/{user_id}",
     tags=["Admin / User Spend"],
     description="Update a User's spend limit, e.g. raise the limit or disable it with "
     "'has_limit'. Requires Admin permissions.",

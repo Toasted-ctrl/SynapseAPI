@@ -64,9 +64,11 @@ Every client authenticates with an API key. There are three client types:
 **Administration**
 - Admins can register and remove models for each expertise (chat completion, translation, vector embedding, System One) through the API.
 - Admins can list, register, update (including enable/disable) and remove MCP servers.
+- Admins can list, grant and revoke users' access to MCP servers.
 - Admins can list, register and remove providers, including internal ones such as self-hosted Ollama instances.
 - Admins can see which providers have an unexpired API key and add a key to a provider. Keys are stored encrypted and are never returned by the API.
 - Admins can look up users by email and view, set, or update their spend limit in USD (including disabling the limit).
+- Admins can see spend (in USD) and token usage per model for the current or previous month, for a single user (along with their spend limit) or across all users.
 - Changes to models, model pricing, sampling parameters, MCP servers and user spend limits are audit-logged: the database records when each change was made, which database role made it and which admin made it.
 
 ## Supported LLM Providers
@@ -157,7 +159,10 @@ All endpoints are prefixed with `/api/v1`. Full interactive documentation is ava
 | Admin        | `GET, POST, DELETE /admin/providers`                                      | List, register, or remove providers (Admin only) |
 | Admin        | `GET, POST /admin/providers/keys`                                         | View provider API key status, or add a key to a provider (Admin only) |
 | Admin        | `GET, POST, DELETE /admin/tools/mcp`, `PATCH /admin/tools/mcp/{mcp_id}`   | List (including disabled), register, update or remove MCP servers (Admin only) |
-| Admin        | `GET /admin/user-spend/users`, `GET, POST, PATCH /admin/user-spend/{user_id}` | Look up users by email; view, set or update a user's spend limit in USD (Admin only) |
+| Admin        | `GET /admin/tools/mcp-access/{mcp_id}`, `POST, DELETE /admin/tools/mcp-access` | List, grant or revoke users' access to an MCP server (Admin only) |
+| Admin        | `GET /admin/users?email=`                                                 | Look up users and their client by email (Admin only) |
+| Admin        | `GET, POST, PATCH /admin/user-spend/limit/{user_id}`                      | View, set or update a user's spend limit in USD (Admin only) |
+| Admin        | `GET /admin/user-spend/user/{user_id}/summary?period=current_month\|last_month`, `GET /admin/user-spend/aggregate/summary?period=current_month\|last_month` | Spend and token usage per model for one user (with their limit) or across all users, for a month (default `current_month`) (Admin only) |
 
 ## Contributing
 PRs are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, linting, and code conventions. For security issues, please see [SECURITY.md](SECURITY.md).
