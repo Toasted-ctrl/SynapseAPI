@@ -21,7 +21,7 @@ from .provider_models_pricing import ProviderModelPricingSchema
 from .provider_models_sampling import ProviderModelSamplingSchema
 from .provider_records import ProviderSchema
 from .user_person import PersonSchema, UserSchema
-from .user_sessions import SessionsT
+from .user_sessions import UserSessionSchema
 from .user_skills import UserSkillsT
 from .user_spend_limit import UserSpendLimitSchema
 from .vector_store import VectorStoreSettingsT
@@ -46,7 +46,7 @@ __all__ = [
     "MessageRunUsageSchema",
     "MessageThreadSchema",
     "PersonSchema",
-    "SessionsT",  # TODO: Requires rework
+    "UserSessionSchema",
     "UserSkillsT",  # TODO: Requires rework
     "UserSpendLimitSchema",
     "VectorStoreSettingsT",  # TODO: Requires rework
