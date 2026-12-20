@@ -28,6 +28,7 @@ from security.google import (
 )
 from security.hmac import hash_hmac, is_valid_hmac
 from setup.application_user import (
+    ApplicationUserLoginMismatchError,
     VerifiedApplicationUser,
     get_or_create_application_user,
 )
@@ -174,15 +175,25 @@ async def google_callback(
 
     g_jwt: ExchangedGoogleCode = await exchange_google_code(code=code)
     g_user: VerifiedGoogleUser = verify_google_token(token=g_jwt.id_token)
-    s_user: VerifiedApplicationUser = await get_or_create_application_user(
-        first_name=g_user.first_name,
-        last_name=g_user.last_name,
-        email=g_user.email,
-        client_id=client.id,
-        login_provider="Google",
-        external_id=g_user.sub,
-        session=session,
-    )
+    try:
+        s_user: VerifiedApplicationUser = await get_or_create_application_user(
+            first_name=g_user.first_name,
+            last_name=g_user.last_name,
+            email=g_user.email,
+            client_id=client.id,
+            login_provider="Google",
+            external_id=g_user.sub,
+            session=session,
+        )
+    except ApplicationUserLoginMismatchError as e:
+        log.warning(
+            f"Rejected Google login for User '{e.user_id}' on Client "
+            f"'{e.client_id}': Google account does not match the bound account."
+        )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="This Google account is not linked to this user.",
+        )
 
     response = RedirectResponse(
         url=decrypt(encrypted_redirect_uri), status_code=status.HTTP_302_FOUND

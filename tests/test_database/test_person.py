@@ -9,10 +9,13 @@ from core.config import config
 from database.person import (
     Person,
     PersonDetails,
+    PersonEmailConflictError,
+    email_blind_index,
     get_or_store_person,
     get_person_by_person_id,
+    update_person_email,
 )
-from database.schemas.persons_users import PersonsT
+from database.schemas.user_person import PersonSchema
 from security.hmac import hash_hmac
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("fake_crypto")]
@@ -75,7 +78,7 @@ class TestGetOrStorePerson:
         )
 
         [added] = session.added
-        assert isinstance(added, PersonsT)
+        assert isinstance(added, PersonSchema)
         assert added.encrypted_first_name == "enc:Jane"
         assert added.encrypted_last_name == "enc:Doe"
         assert added.encrypted_email == f"enc:{EMAIL}"
@@ -110,3 +113,48 @@ class TestGetOrStorePerson:
             await get_or_store_person(
                 session=session, first_name="Jane", last_name="Doe", email=EMAIL
             )
+
+
+class TestEmailBlindIndex:
+    async def test_matches_configured_hmac(self):
+        assert email_blind_index(EMAIL) == _blind_index(EMAIL)
+
+
+class TestUpdatePersonEmail:
+    NEW_EMAIL = "jane@newco.example"
+
+    async def test_updates_encrypted_email_and_blind_index(self):
+        person_id = uuid.uuid4()
+        session = make_session(scalar=[person_id])
+
+        await update_person_email(
+            session=session, person_id=person_id, email=self.NEW_EMAIL
+        )
+
+        bound = params(session.scalar.await_args)
+        assert f"enc:{self.NEW_EMAIL}" in bound
+        assert _blind_index(self.NEW_EMAIL) in bound
+        assert person_id in bound
+        # Only the encrypted value and blind index are stored, never plaintext.
+        assert self.NEW_EMAIL not in bound
+
+    async def test_update_excludes_addresses_held_by_another_person(self):
+        session = make_session(scalar=[uuid.uuid4()])
+
+        await update_person_email(
+            session=session, person_id=uuid.uuid4(), email=self.NEW_EMAIL
+        )
+
+        sql = str(session.scalar.await_args.args[0].compile())
+        assert "NOT (EXISTS" in sql
+
+    async def test_raises_when_another_person_has_the_address(self):
+        person_id = uuid.uuid4()
+        session = make_session(scalar=[None])
+
+        with pytest.raises(PersonEmailConflictError) as exc_info:
+            await update_person_email(
+                session=session, person_id=person_id, email=self.NEW_EMAIL
+            )
+
+        assert exc_info.value.person_id == person_id

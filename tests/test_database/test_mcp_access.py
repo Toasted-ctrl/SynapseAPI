@@ -23,8 +23,10 @@ def integrity_error(
     constraint: str | None = None,
     pgcode: str | None = None,
 ) -> IntegrityError:
-    """IntegrityError as raised by the asyncpg driver, carrying a Postgres
-    SQLSTATE and optionally the violated constraint's name."""
+    """IntegrityError carrying a Postgres SQLSTATE and, psycopg-style,
+    optionally the violated constraint's name via orig.diag. asyncpg exposes
+    the constraint name as a direct attribute instead; see the asyncpg-shape
+    tests below."""
     orig = Exception("integrity violation")
     if sqlstate is not None:
         orig.sqlstate = sqlstate
@@ -44,6 +46,21 @@ class TestIsMcpAccessDuplicate:
         exc = integrity_error(UNIQUE_VIOLATION, constraint=MCP_ACCESS_PK)
 
         assert _is_mcp_access_duplicate(exc) is True
+
+    def test_true_for_asyncpg_shape_constraint_attribute(self):
+        """asyncpg exposes the constraint name directly on the error, not via diag."""
+        orig = Exception("integrity violation")
+        orig.sqlstate = UNIQUE_VIOLATION
+        orig.constraint_name = MCP_ACCESS_PK
+
+        assert _is_mcp_access_duplicate(IntegrityError("STATEMENT", {}, orig)) is True
+
+    def test_false_for_asyncpg_shape_other_constraint(self):
+        orig = Exception("integrity violation")
+        orig.sqlstate = UNIQUE_VIOLATION
+        orig.constraint_name = "some_other_key"
+
+        assert _is_mcp_access_duplicate(IntegrityError("STATEMENT", {}, orig)) is False
 
     def test_true_when_pgcode_used_instead_of_sqlstate(self):
         exc = integrity_error(pgcode=UNIQUE_VIOLATION, constraint=MCP_ACCESS_PK)

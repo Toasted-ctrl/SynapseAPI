@@ -33,7 +33,7 @@ def cache_key_builder(
     key = config.BLIND_INDEX_HMAC_KEY
 
     user = kwargs.get("user")
-    user_id = hash_hmac(content=str(user.id) if user else "Anonymous", key=key)
+    user_id = hash_hmac(content=str(user.user_id) if user else "Anonymous", key=key)
 
     api_key = hash_hmac(content=request.headers.get("X-API-Key", "Not Set"), key=key)
     path = request.url.path

@@ -8,7 +8,7 @@ from database.administrators import NoAdminError, select_user_admin_record_by_us
 from database.mcp_access import MCPAccessConflictError, insert_mcp_access_by_user_id
 from database.mcp_servers import MCPNotFoundError, select_mcp_record_by_mcp_id
 from database.session import get_db_session
-from database.user import get_user_by_user_id
+from database.user import UserNotFoundError, select_user_person_record_by_user_id
 
 from .models import MCPAccessGrantCreate, MCPAccessRead
 
@@ -33,11 +33,12 @@ async def admin_grant_mcp_access(
     session: AsyncSession = Depends(get_db_session),
     admin: UserAdminRecord = Depends(authorize_admin),
 ) -> MCPAccessRead:
-    if await get_user_by_user_id(session=session, user_id=payload.user_id) is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"User with User ID '{payload.user_id}' does not exist",
+    try:
+        await select_user_person_record_by_user_id(
+            session=session, user_id=payload.user_id
         )
+    except UserNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
     try:
         await select_mcp_record_by_mcp_id(session=session, mcp_id=payload.mcp_id)
     except MCPNotFoundError as e:

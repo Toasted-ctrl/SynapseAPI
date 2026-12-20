@@ -49,6 +49,8 @@ def _is_mcp_access_duplicate(exc: IntegrityError) -> bool:
     Matches Postgres SQLSTATE 23505 (unique_violation) where the violated
     constraint is the table's primary key, distinguishing a duplicate
     (user_id, mcp_id) pair from any other unique or integrity violation.
+    The constraint name is read from the driver's error: asyncpg exposes it
+    as a direct attribute, psycopg via diag.
     """
     original = getattr(exc, "orig", None)
     if original is None:
@@ -57,7 +59,9 @@ def _is_mcp_access_duplicate(exc: IntegrityError) -> bool:
     if sqlstate != "23505":
         return False
     diag = getattr(original, "diag", None)
-    constraint = getattr(diag, "constraint_name", None)
+    constraint = getattr(diag, "constraint_name", None) or getattr(
+        original, "constraint_name", None
+    )
     return constraint == MCP_ACCESS_PK
 
 

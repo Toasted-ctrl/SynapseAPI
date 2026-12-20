@@ -31,7 +31,7 @@ async def update_decision_agent(
 ) -> DecisionAgentConfigurationRead:
     try:
         return await update_decision_agent_configuration(
-            session=session, user_id=user.id, agent_id=agent_id, config=payload
+            session=session, user_id=user.user_id, agent_id=agent_id, config=payload
         )
     except AgentNameTakenError as e:
         raise HTTPException(

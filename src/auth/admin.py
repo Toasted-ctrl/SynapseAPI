@@ -20,7 +20,7 @@ async def authorize_admin(
     Returns the UserIdentity if so, else raises HTTPException with 403."""
     try:
         admin = await select_user_admin_record_by_user_id(
-            user_id=user.id, session=session
+            user_id=user.user_id, session=session
         )
     except NoAdminError as e:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
@@ -35,12 +35,12 @@ async def authorize_super_admin(
     Returns the UserIdentity if so, else raises HTTPException with 403."""
     try:
         super_admin = await select_user_admin_record_by_user_id(
-            user_id=user.id, session=session
+            user_id=user.user_id, session=session
         )
         if not super_admin.is_super_admin:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"User {user.id} is not a Super Admin.",
+                detail=f"User {user.user_id} is not a Super Admin.",
             )
     except NoAdminError as e:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))

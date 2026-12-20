@@ -31,7 +31,7 @@ async def get_documents(
         return DocumentsRead(
             documents_scope=scope,
             documents=await get_user_documents_by_scope(
-                session=session, user_id=user.id, scope=scope
+                session=session, user_id=user.user_id, scope=scope
             ),
         )
     else:
@@ -57,7 +57,7 @@ async def delete_document(
         if scope in ["user_vs_files", "user_vs_memories", "user_vs_skills"]:
             user_document_id = uuid.UUID(document_id)
             docid = await delete_user_document_by_document_id(
-                session=session, user_id=user.id, document_id=user_document_id
+                session=session, user_id=user.user_id, document_id=user_document_id
             )
         else:
             raise HTTPException(

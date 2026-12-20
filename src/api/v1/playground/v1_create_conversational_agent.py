@@ -41,7 +41,7 @@ async def create_conversational_agent(
 ) -> AgentConfigurationRead:
     try:
         return await create_agent_configuration(
-            session=session, user_id=user.id, config=payload
+            session=session, user_id=user.user_id, config=payload
         )
     except AgentNameTakenError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))

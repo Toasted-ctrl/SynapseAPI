@@ -32,7 +32,7 @@ async def update_conversational_agent(
 ) -> AgentConfigurationRead:
     try:
         return await update_agent_configuration(
-            session=session, user_id=user.id, agent_id=agent_id, config=payload
+            session=session, user_id=user.user_id, agent_id=agent_id, config=payload
         )
     except AgentNameTakenError as e:
         raise HTTPException(

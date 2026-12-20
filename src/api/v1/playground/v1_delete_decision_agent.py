@@ -35,7 +35,7 @@ async def delete_decision_agent(
     try:
         await delete_agent_configuration(
             session=session,
-            user_id=user.id,
+            user_id=user.user_id,
             agent_id=agent_id,
             agent_type=AgentType.DECISION,
         )

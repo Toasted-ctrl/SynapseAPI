@@ -15,6 +15,7 @@ from database.mcp_access import (
     UserMCPAccessRecord,
 )
 from database.mcp_servers import MCPNotFoundError, MCPServerRecord
+from database.user import UserNotFoundError
 
 ADMIN = UserAdminRecord(id=uuid.uuid4(), is_super_admin=False)
 
@@ -27,7 +28,7 @@ def session():
 @pytest.fixture
 def user_exists(monkeypatch):
     mock = AsyncMock(return_value=MagicMock())
-    monkeypatch.setattr(endpoint, "get_user_by_user_id", mock)
+    monkeypatch.setattr(endpoint, "select_user_person_record_by_user_id", mock)
     return mock
 
 
@@ -99,8 +100,8 @@ class TestAdminGrantMcpAccess:
     async def test_unknown_user_is_404(
         self, session, user_exists, mcp_exists, insert_access, not_admin
     ):
-        user_exists.return_value = None
         user_id = uuid.uuid4()
+        user_exists.side_effect = UserNotFoundError(user_id=user_id)
 
         with pytest.raises(HTTPException) as exc:
             await endpoint.admin_grant_mcp_access(

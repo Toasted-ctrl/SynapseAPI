@@ -37,13 +37,13 @@ async def get_agent_shared_users(
 ) -> UserAgentAccessRead:
     try:
         users = await select_users_agent_access_by_agent_id(
-            owner_user_id=user.id, agent_id=agent_id, session=session
+            owner_user_id=user.user_id, agent_id=agent_id, session=session
         )
         return UserAgentAccessRead(users=users)
     except AgentNotFoundOrNotOwnedError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Agent {agent_id} not found or not owned by user {user.id}",
+            detail=f"Agent {agent_id} not found or not owned by user {user.user_id}",
         )
 
 
@@ -63,7 +63,7 @@ async def share_agent(
 ) -> GrantAgentAccessRead:
     try:
         returned_agent_id = await insert_share_agent_with_user_id(
-            owner_user_id=user.id,
+            owner_user_id=user.user_id,
             agent_id=agent_id,
             share_with_user_id=share_with_user_id,
             session=session,
@@ -72,7 +72,7 @@ async def share_agent(
     except AgentNotFoundOrNotOwnedError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Agent {agent_id} not found or not owned by user {user.id}",
+            detail=f"Agent {agent_id} not found or not owned by user {user.user_id}",
         )
     except AgentOwnedByUserError:
         raise HTTPException(
@@ -105,7 +105,7 @@ async def revoke_agent_access(
 ) -> None:
     try:
         await delete_shared_agent_from_user(
-            owner_user_id=user.id,
+            owner_user_id=user.user_id,
             shared_with_user_id=revoke_from_user_id,
             agent_id=agent_id,
             session=session,
@@ -114,5 +114,5 @@ async def revoke_agent_access(
     except AgentNotFoundOrNotOwnedError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Agent {agent_id} not found or not owned by user {user.id}",
+            detail=f"Agent {agent_id} not found or not owned by user {user.user_id}",
         )

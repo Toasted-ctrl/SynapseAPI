@@ -10,7 +10,11 @@ from database.administrators import (
 )
 from database.person import PersonDetails, get_person_by_person_id
 from database.session import get_db_session
-from database.user import UserDetails, UserIdentity, get_user_by_user_id
+from database.user import (
+    UserIdentity,
+    UserNotFoundError,
+    select_user_person_record_by_user_id,
+)
 
 from .models import AuthenticatedUserRead
 
@@ -31,8 +35,11 @@ async def me(
     session: AsyncSession = Depends(get_db_session),
 ) -> AuthenticatedUserRead:
 
-    u: UserDetails | None = await get_user_by_user_id(session=session, user_id=user.id)
-    if u is None:
+    try:
+        u: UserIdentity = await select_user_person_record_by_user_id(
+            session=session, user_id=user.user_id
+        )
+    except UserNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found"
         )
@@ -47,7 +54,9 @@ async def me(
 
     a: UserAdminRecord | None = None
     try:
-        a = await select_user_admin_record_by_user_id(user_id=user.id, session=session)
+        a = await select_user_admin_record_by_user_id(
+            user_id=user.user_id, session=session
+        )
     except NoAdminError as e:
         log.debug(str(e))
 
