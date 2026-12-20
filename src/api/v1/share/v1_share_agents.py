@@ -4,17 +4,17 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.user import authenticate_user
+from database.agent_ownership import AgentNotFoundOrNotOwnedError
 from database.agent_sharing import (
     AgentAlreadySharedError,
-    AgentNotFoundOrNotOwnedError,
+    AgentNotSharedWithUserError,
     AgentOwnedByUserError,
-    UserNotFoundError,
     delete_shared_agent_from_user,
     insert_share_agent_with_user_id,
     select_users_agent_access_by_agent_id,
 )
 from database.session import get_db_session
-from database.user import UserIdentity
+from database.user import UserIdentity, UserNotFoundError
 
 from .models import GrantAgentAccessRead, UserAgentAccessRead
 
@@ -40,10 +40,10 @@ async def get_agent_shared_users(
             owner_user_id=user.user_id, agent_id=agent_id, session=session
         )
         return UserAgentAccessRead(users=users)
-    except AgentNotFoundOrNotOwnedError:
+    except AgentNotFoundOrNotOwnedError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Agent {agent_id} not found or not owned by user {user.user_id}",
+            detail=str(e),
         )
 
 
@@ -69,25 +69,25 @@ async def share_agent(
             session=session,
         )
         return GrantAgentAccessRead(id=returned_agent_id)
-    except AgentNotFoundOrNotOwnedError:
+    except AgentNotFoundOrNotOwnedError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Agent {agent_id} not found or not owned by user {user.user_id}",
+            detail=str(e),
         )
-    except AgentOwnedByUserError:
+    except AgentOwnedByUserError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot share an Agent with its owner",
+            detail=str(e),
         )
-    except UserNotFoundError:
+    except UserNotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"User {share_with_user_id} not found",
+            detail=str(e),
         )
-    except AgentAlreadySharedError:
+    except AgentAlreadySharedError as e:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Agent {agent_id} already shared with user {share_with_user_id}",
+            detail=str(e),
         )
 
 
@@ -111,8 +111,13 @@ async def revoke_agent_access(
             session=session,
         )
         return None
-    except AgentNotFoundOrNotOwnedError:
+    except AgentNotFoundOrNotOwnedError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Agent {agent_id} not found or not owned by user {user.user_id}",
+            detail=str(e),
+        )
+    except AgentNotSharedWithUserError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e),
         )

@@ -75,7 +75,7 @@ class TestAuthorizeAdmin:
         """Test that HTTPException 403 is raised when the user is not an admin."""
         error_message = f"User {verified_user.user_id} is not an Administrator"
         mock_select_user_admin_record_by_user_id.side_effect = NoAdminError(
-            error_message
+            user_id=verified_user.user_id
         )
 
         with pytest.raises(HTTPException) as exc_info:
@@ -127,7 +127,7 @@ class TestAuthorizeSuperAdmin:
         """Test that HTTPException 403 is raised when the user is not an admin at all."""
         error_message = f"User {verified_user.user_id} is not an Administrator"
         mock_select_user_admin_record_by_user_id.side_effect = NoAdminError(
-            error_message
+            user_id=verified_user.user_id
         )
 
         with pytest.raises(HTTPException) as exc_info:

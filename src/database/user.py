@@ -143,6 +143,23 @@ class UserClientDetails:
     client_name: str
 
 
+async def ensure_user_exists(session: AsyncSession, user_id: UUID) -> None:
+    """Verifies that a User with the given ID exists.
+
+    Args:
+        session: The async database session.
+        user_id: The ID of the User to check.
+
+    Raises:
+        UserNotFoundError: If no User with the given ID exists.
+    """
+    exists = (
+        await session.execute(select(UserSchema.id).where(UserSchema.id == user_id))
+    ).scalar_one_or_none()
+    if exists is None:
+        raise UserNotFoundError(user_id=user_id)
+
+
 async def select_user_person_record_by_user_id(
     session: AsyncSession, user_id: UUID
 ) -> UserIdentity:

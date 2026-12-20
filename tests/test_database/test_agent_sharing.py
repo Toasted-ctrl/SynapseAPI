@@ -3,15 +3,16 @@ import uuid
 import pytest
 from db_helpers import make_session, params, row
 
+from database.agent_ownership import AgentNotFoundOrNotOwnedError
 from database.agent_sharing import (
     AgentAlreadySharedError,
-    AgentNotFoundOrNotOwnedError,
+    AgentNotSharedWithUserError,
     AgentOwnedByUserError,
-    UserNotFoundError,
     delete_shared_agent_from_user,
     insert_share_agent_with_user_id,
     select_users_agent_access_by_agent_id,
 )
+from database.user import UserNotFoundError
 
 pytestmark = pytest.mark.asyncio
 
@@ -46,7 +47,7 @@ class TestInsertShareAgentWithUserId:
         agent = _agent_row(owner_user_id, agent_id)
         user = _user_row(share_with_user_id)
 
-        # First execute for agent lookup, second for user lookup
+        # First execute for agent ownership check, second for user lookup
         session = make_session(execute=[agent, user])
 
         result = await insert_share_agent_with_user_id(
@@ -59,7 +60,6 @@ class TestInsertShareAgentWithUserId:
         assert result == agent_id
         session.add.assert_called_once()
         session.flush.assert_awaited_once()
-        session.refresh.assert_awaited_once()
 
     async def test_raises_when_agent_not_found(self):
         owner_user_id = uuid.uuid4()
@@ -105,9 +105,8 @@ class TestInsertShareAgentWithUserId:
         agent_id = uuid.uuid4()
 
         agent = _agent_row(owner_user_id, agent_id)
-        user = _user_row(owner_user_id)
 
-        session = make_session(execute=[agent, user])
+        session = make_session(execute=[agent])
 
         with pytest.raises(AgentOwnedByUserError) as exc_info:
             await insert_share_agent_with_user_id(
@@ -186,7 +185,7 @@ class TestInsertShareAgentWithUserId:
             session=session,
         )
 
-        # Check first execute call (agent lookup)
+        # Check first execute call (agent ownership check via ensure_agent_owned_by_user)
         first_call = session.execute.await_args_list[0]
         bound = params(first_call)
         assert agent_id in bound
@@ -308,7 +307,7 @@ class TestDeleteSharedAgentFromUser:
 
         session = make_session(execute=[agent, None])
 
-        with pytest.raises(AgentNotFoundOrNotOwnedError) as exc_info:
+        with pytest.raises(AgentNotSharedWithUserError) as exc_info:
             await delete_shared_agent_from_user(
                 owner_user_id=owner_user_id,
                 shared_with_user_id=shared_with_user_id,

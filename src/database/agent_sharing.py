@@ -8,60 +8,51 @@ from api.v1.playground.models import AgentType
 from core.logging import get_logger
 
 from .agent import AgentConfigurationLimited
-from .agent_ownership import AgentNotFoundOrNotOwnedError, ensure_agent_owned_by_user
+from .agent_ownership import ensure_agent_owned_by_user
 from .schemas.agent_configurations import AgentConfigurationSchema
 from .schemas.agent_sharing import AgentSharingSchema
-from .schemas.user_person import UserSchema
-
-
-class AgentAlreadySharedError(ValueError):
-    """The Agent is already shared with the User."""
-
-    pass
-
-
-class AgentOwnedByUserError(ValueError):
-    """The Agent attempted to be shared with the User is already owned by the User."""
-
-    pass
-
-
-class UserNotFoundError(ValueError):
-    """The User does not exist."""
-
-    pass
-
+from .user import ensure_user_exists
 
 log = get_logger()
+
+
+class AgentSharingError(ValueError):
+    """Base exception for all agent sharing errors."""
+
+    pass
+
+
+class AgentAlreadySharedError(AgentSharingError):
+    """The Agent is already shared with the User."""
+
+    def __init__(self, agent_id: UUID, user_id: UUID) -> None:
+        super().__init__(f"Agent {agent_id} is already shared with user {user_id}")
+
+
+class AgentOwnedByUserError(AgentSharingError):
+    """The Agent attempted to be shared with the User is already owned by the User."""
+
+    def __init__(self) -> None:
+        super().__init__("Agents cannot be shared with their owner")
+
+
+class AgentNotSharedWithUserError(AgentSharingError):
+    """The Agent is not shared with the specified User."""
+
+    def __init__(self, agent_id: UUID, user_id: UUID) -> None:
+        super().__init__(f"Agent {agent_id} is not shared with user {user_id}")
 
 
 async def insert_share_agent_with_user_id(
     owner_user_id: UUID, agent_id: UUID, share_with_user_id: UUID, session: AsyncSession
 ) -> UUID:
     """Shares an Agent with a User. Returns the agent_id on success."""
-    agent = (
-        await session.execute(
-            select(AgentConfigurationSchema).where(
-                AgentConfigurationSchema.owner_user_id == owner_user_id,
-                AgentConfigurationSchema.id == agent_id,
-            )
-        )
-    ).scalar_one_or_none()
-    if not agent:
-        raise AgentNotFoundOrNotOwnedError(
-            f"Agent {agent_id} does not exist or is not owned by user {owner_user_id}."
-        )
+    await ensure_agent_owned_by_user(
+        user_id=owner_user_id, agent_id=agent_id, session=session
+    )
     if owner_user_id == share_with_user_id:
-        raise AgentOwnedByUserError("Agents cannot be shared with their owner.")
-
-    user_exists = (
-        await session.execute(
-            select(UserSchema).where(UserSchema.id == share_with_user_id)
-        )
-    ).scalar_one_or_none()
-    if not user_exists:
-        raise UserNotFoundError(f"User {share_with_user_id} does not exist.")
-
+        raise AgentOwnedByUserError()
+    await ensure_user_exists(session=session, user_id=share_with_user_id)
     share = AgentSharingSchema(
         agent_id=agent_id,
         user_id=share_with_user_id,
@@ -73,13 +64,9 @@ async def insert_share_agent_with_user_id(
         await session.flush()
     except IntegrityError as e:
         log.debug(
-            f"Agent {agent_id} already shared with {share_with_user_id}: {str(e)}"
+            f"Agent {agent_id} already shared with {share_with_user_id}: {str(e)}."
         )
-        raise AgentAlreadySharedError(
-            f"Agent {agent_id} already shared with {share_with_user_id}."
-        )
-
-    await session.refresh(share)
+        raise AgentAlreadySharedError(agent_id, share_with_user_id) from e
     return agent_id
 
 
@@ -118,9 +105,7 @@ async def delete_shared_agent_from_user(
         )
     ).scalar_one_or_none()
     if not sharing:
-        raise AgentNotFoundOrNotOwnedError(
-            f"Agent {agent_id} not shared with User {shared_with_user_id}"
-        )
+        raise AgentNotSharedWithUserError(agent_id, shared_with_user_id)
     await session.delete(sharing)
     await session.flush()
     return True
@@ -149,12 +134,9 @@ async def select_agents_shared_with_user(
         )
         .where(AgentSharingSchema.user_id == user_id)
     )
-
     if agent_type is not None:
         query = query.where(AgentConfigurationSchema.agent_type == agent_type)
-
     query = query.order_by(AgentConfigurationSchema.name)
-
     agents = (await session.execute(query)).all()
     log.debug(f"Found {len(agents)} agents shared with user '{user_id}'")
     return [AgentConfigurationLimited(id=agent.id, name=agent.name) for agent in agents]
