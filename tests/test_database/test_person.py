@@ -1,21 +1,21 @@
 import uuid
-from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from db_helpers import make_session, params, row
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.dialects import postgresql
 
 from core.config import config
 from database.person import (
-    Person,
-    PersonDetails,
     PersonEmailConflictError,
+    PersonEmailExistsError,
+    PersonNotFoundError,
+    PersonRecord,
     email_blind_index,
-    get_or_store_person,
-    get_person_by_person_id,
+    insert_person,
+    select_person_by_email,
+    select_person_by_person_id,
     update_person_email,
 )
-from database.schemas.user_person import PersonSchema
 from security.hmac import hash_hmac
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("fake_crypto")]
@@ -27,7 +27,7 @@ def _blind_index(email: str) -> str:
     return hash_hmac(content=email, key=config.BLIND_INDEX_HMAC_KEY)
 
 
-class TestGetPersonByPersonId:
+class TestSelectPersonByPersonId:
     async def test_returns_decrypted_details(self):
         person_id = uuid.uuid4()
         session = make_session(
@@ -41,76 +41,88 @@ class TestGetPersonByPersonId:
             ]
         )
 
-        result = await get_person_by_person_id(session=session, person_id=person_id)
+        result = await select_person_by_person_id(session=session, person_id=person_id)
 
-        assert result == PersonDetails(
+        assert result == PersonRecord(
             person_id=person_id, first_name="Jane", last_name="Doe", email=EMAIL
         )
         assert params(session.execute.await_args) == [person_id]
 
-    async def test_returns_none_when_not_found(self):
+    async def test_raises_when_not_found(self):
+        person_id = uuid.uuid4()
         session = make_session(execute=[None])
 
-        assert (
-            await get_person_by_person_id(session=session, person_id=uuid.uuid4())
-            is None
+        with pytest.raises(PersonNotFoundError) as exc_info:
+            await select_person_by_person_id(session=session, person_id=person_id)
+
+        assert exc_info.value.person_id == person_id
+
+
+class TestSelectPersonByEmail:
+    async def test_returns_decrypted_person_by_blind_index(self):
+        person_id = uuid.uuid4()
+        session = make_session(
+            scalar=[
+                row(
+                    id=person_id,
+                    encrypted_first_name="enc:Jane",
+                    encrypted_last_name="enc:Doe",
+                    encrypted_email=f"enc:{EMAIL}",
+                )
+            ]
         )
 
+        result = await select_person_by_email(session=session, email=EMAIL)
 
-class TestGetOrStorePerson:
-    async def test_returns_existing_person_by_blind_index(self):
-        existing_id = uuid.uuid4()
-        session = make_session(scalar=[row(id=existing_id)])
-
-        result = await get_or_store_person(
-            session=session, first_name="Jane", last_name="Doe", email=EMAIL
+        assert result == PersonRecord(
+            person_id=person_id, first_name="Jane", last_name="Doe", email=EMAIL
         )
+        bound = params(session.scalar.await_args)
+        assert bound == [_blind_index(EMAIL)]
 
-        assert result == Person(id=existing_id)
-        assert params(session.scalar.await_args)[0] == _blind_index(EMAIL)
-        session.add.assert_not_called()
-
-    async def test_creates_encrypted_person_in_savepoint(self):
+    async def test_returns_none_when_not_found(self):
         session = make_session(scalar=[None])
 
-        result = await get_or_store_person(
+        assert await select_person_by_email(session=session, email=EMAIL) is None
+
+
+class TestInsertPerson:
+    async def test_inserts_encrypted_person(self):
+        person_id = uuid.uuid4()
+        session = make_session(scalar=[person_id])
+
+        result = await insert_person(
             session=session, first_name="Jane", last_name="Doe", email=EMAIL
         )
 
-        [added] = session.added
-        assert isinstance(added, PersonSchema)
-        assert added.encrypted_first_name == "enc:Jane"
-        assert added.encrypted_last_name == "enc:Doe"
-        assert added.encrypted_email == f"enc:{EMAIL}"
-        assert added.blind_index_email == _blind_index(EMAIL)
-        session.begin_nested.assert_awaited_once()
-        assert result == Person(id=added.id)
-
-    async def test_concurrent_insert_rolls_back_savepoint_and_returns_winner(self):
-        winner_id = uuid.uuid4()
-        session = make_session(scalar=[None, row(id=winner_id)])
-        nested = MagicMock(rollback=AsyncMock())
-        session.begin_nested = AsyncMock(return_value=nested)
-        session.flush = AsyncMock(
-            side_effect=IntegrityError("INSERT", {}, Exception("duplicate"))
+        assert result == PersonRecord(
+            person_id=person_id, first_name="Jane", last_name="Doe", email=EMAIL
         )
+        bound = params(session.scalar.await_args)
+        assert {"enc:Jane", "enc:Doe", f"enc:{EMAIL}", _blind_index(EMAIL)} <= set(
+            bound
+        )
+        # Only encrypted values and the blind index are stored, never plaintext.
+        assert not {"Jane", "Doe", EMAIL} & set(bound)
 
-        result = await get_or_store_person(
+    async def test_skips_duplicate_email_without_failing_the_statement(self):
+        session = make_session(scalar=[uuid.uuid4()])
+
+        await insert_person(
             session=session, first_name="Jane", last_name="Doe", email=EMAIL
         )
 
-        nested.rollback.assert_awaited_once()
-        assert result == Person(id=winner_id)
-
-    async def test_concurrent_insert_without_winner_raises(self):
-        session = make_session(scalar=[None, None])
-        session.begin_nested = AsyncMock(return_value=MagicMock(rollback=AsyncMock()))
-        session.flush = AsyncMock(
-            side_effect=IntegrityError("INSERT", {}, Exception("duplicate"))
+        sql = str(
+            session.scalar.await_args.args[0].compile(dialect=postgresql.dialect())
         )
+        assert "ON CONFLICT (blind_index_email) DO NOTHING" in sql
+        session.begin_nested.assert_not_called()
 
-        with pytest.raises(ValueError, match="Failed to create or retrieve person"):
-            await get_or_store_person(
+    async def test_raises_when_email_already_exists(self):
+        session = make_session(scalar=[None])
+
+        with pytest.raises(PersonEmailExistsError):
+            await insert_person(
                 session=session, first_name="Jane", last_name="Doe", email=EMAIL
             )
 

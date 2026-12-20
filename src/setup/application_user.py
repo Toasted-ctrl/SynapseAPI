@@ -6,10 +6,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.logging import get_logger
 from database.client import ClientType
 from database.person import (
-    Person,
     PersonEmailConflictError,
+    PersonEmailExistsError,
+    PersonRecord,
     email_blind_index,
-    get_or_store_person,
+    insert_person,
+    select_person_by_email,
     update_person_email,
 )
 from database.user import (
@@ -89,6 +91,31 @@ async def _sync_person_email(
         )
 
 
+async def _select_or_insert_person(
+    session: AsyncSession, first_name: str, last_name: str, email: str
+) -> PersonRecord:
+    """Returns the Person with this email, inserting one if there is none.
+
+    For an existing Person the stored names are returned, which may differ from
+    the given ones.
+    """
+    person = await select_person_by_email(session=session, email=email)
+    if person is not None:
+        log.info(f"Person already exists, using existing record: '{person.person_id}'")
+        return person
+    try:
+        return await insert_person(
+            session=session, first_name=first_name, last_name=last_name, email=email
+        )
+    except PersonEmailExistsError:
+        # A concurrent request inserted this Person first.
+        log.info("Concurrent insert detected, fetching existing Person record.")
+        person = await select_person_by_email(session=session, email=email)
+        if person is None:
+            raise
+        return person
+
+
 async def get_or_create_application_user(
     first_name: str,
     last_name: str,
@@ -125,12 +152,12 @@ async def get_or_create_application_user(
         )
 
     # First login with this external account on this Client.
-    person: Person = await get_or_store_person(
+    person = await _select_or_insert_person(
         session=session, first_name=first_name, last_name=last_name, email=email
     )
 
     existing = await select_user_login_identity_by_person_and_client(
-        session=session, person_id=person.id, client_id=client_id
+        session=session, person_id=person.person_id, client_id=client_id
     )
 
     if existing is not None:
@@ -145,7 +172,7 @@ async def get_or_create_application_user(
             async with session.begin_nested():
                 user = await insert_user(
                     session=session,
-                    person_id=person.id,
+                    person_id=person.person_id,
                     client_id=client_id,
                     client_type=ClientType.WEB_APP,
                     login_provider=login_provider,
@@ -170,12 +197,12 @@ async def get_or_create_application_user(
             # Not this login, so the Person's User was created for a
             # different external account; verify it (which raises).
             existing = await select_user_login_identity_by_person_and_client(
-                session=session, person_id=person.id, client_id=client_id
+                session=session, person_id=person.person_id, client_id=client_id
             )
             if existing is None:
                 raise
             user = _verify_login_matches(existing, login_provider, external_id)
 
     return VerifiedApplicationUser(
-        client_id=client_id, user_id=user.user_id, person_id=person.id
+        client_id=client_id, user_id=user.user_id, person_id=person.person_id
     )

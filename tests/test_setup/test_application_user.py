@@ -4,7 +4,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from database.client import ClientType
-from database.person import Person, PersonEmailConflictError
+from database.person import (
+    PersonEmailConflictError,
+    PersonEmailExistsError,
+    PersonRecord,
+)
 from database.user import (
     ExternalLoginUser,
     UserExternalLoginConflictError,
@@ -103,12 +107,22 @@ def update_email():
         yield mock
 
 
+PERSON = PersonRecord(
+    person_id=PERSON_ID, first_name="Jane", last_name="Doe", email=EMAIL
+)
+
+
 @pytest.fixture
-def get_or_store_person():
+def select_person():
     with patch(
-        f"{MODULE}.get_or_store_person",
-        new=AsyncMock(return_value=Person(id=PERSON_ID)),
+        f"{MODULE}.select_person_by_email", new=AsyncMock(return_value=PERSON)
     ) as mock:
+        yield mock
+
+
+@pytest.fixture
+def insert_person():
+    with patch(f"{MODULE}.insert_person", new=AsyncMock(return_value=PERSON)) as mock:
         yield mock
 
 
@@ -130,7 +144,7 @@ class TestReturningUser:
     """The external login has been seen on this Client before."""
 
     async def test_found_by_external_login_without_email_lookup(
-        self, select_by_login, update_email, get_or_store_person, insert_user
+        self, select_by_login, update_email, select_person, insert_person, insert_user
     ):
         session = make_session()
         select_by_login.return_value = known_user()
@@ -144,12 +158,13 @@ class TestReturningUser:
             login_provider=PROVIDER,
             external_id=SUB,
         )
-        get_or_store_person.assert_not_awaited()
+        select_person.assert_not_awaited()
+        insert_person.assert_not_awaited()
         insert_user.assert_not_awaited()
         update_email.assert_not_awaited()
 
     async def test_changed_email_keeps_user_and_updates_person(
-        self, select_by_login, update_email, get_or_store_person
+        self, select_by_login, update_email, select_person, insert_person
     ):
         session = make_session()
         select_by_login.return_value = known_user(email="jane@oldco.example")
@@ -161,7 +176,8 @@ class TestReturningUser:
             session=session, person_id=PERSON_ID, email=EMAIL
         )
         session.begin_nested.assert_called_once()
-        get_or_store_person.assert_not_awaited()
+        select_person.assert_not_awaited()
+        insert_person.assert_not_awaited()
 
     async def test_changed_email_held_by_another_person_still_logs_in(
         self, select_by_login, update_email
@@ -178,7 +194,7 @@ class TestReturningUser:
         assert exc_type is PersonEmailConflictError
 
 
-@pytest.mark.usefixtures("select_by_login", "get_or_store_person")
+@pytest.mark.usefixtures("select_by_login", "select_person", "insert_person")
 class TestFirstLogin:
     """The external login has not been seen on this Client; match by email."""
 
@@ -200,6 +216,33 @@ class TestFirstLogin:
         )
         session.begin_nested.assert_called_once()
         session.savepoint.__aexit__.assert_awaited_once_with(None, None, None)
+
+    async def test_uses_person_found_by_email(
+        self, select_person, insert_person, select_by_person, insert_user
+    ):
+        session = make_session()
+        select_by_person.return_value = None
+        insert_user.return_value = IDENTITY
+
+        await call(session)
+
+        select_person.assert_awaited_once_with(session=session, email=EMAIL)
+        insert_person.assert_not_awaited()
+
+    async def test_inserts_person_when_email_is_new(
+        self, select_person, insert_person, select_by_person, insert_user
+    ):
+        session = make_session()
+        select_person.return_value = None
+        select_by_person.return_value = None
+        insert_user.return_value = IDENTITY
+
+        result = await call(session)
+
+        assert result == VERIFIED
+        insert_person.assert_awaited_once_with(
+            session=session, first_name="Jane", last_name="Doe", email=EMAIL
+        )
 
     @pytest.mark.parametrize(
         ("login_provider", "external_id"),
@@ -224,7 +267,7 @@ class TestFirstLogin:
         insert_user.assert_not_awaited()
 
 
-@pytest.mark.usefixtures("get_or_store_person")
+@pytest.mark.usefixtures("select_person", "insert_person")
 class TestConcurrentFirstLogin:
     """insert_user lost a race against another request."""
 
@@ -283,3 +326,34 @@ class TestConcurrentFirstLogin:
 
         with pytest.raises(UserPersonClientConflictError):
             await call(session)
+
+
+@pytest.mark.usefixtures("select_by_login", "select_by_person", "insert_user")
+class TestConcurrentPersonInsert:
+    """insert_person lost a race against another request for the same email."""
+
+    async def test_uses_person_inserted_by_other_request(
+        self, select_person, insert_person, select_by_person, insert_user
+    ):
+        session = make_session()
+        select_person.side_effect = [None, PERSON]
+        insert_person.side_effect = PersonEmailExistsError()
+        select_by_person.return_value = None
+        insert_user.return_value = IDENTITY
+
+        result = await call(session)
+
+        assert result == VERIFIED
+        assert select_person.await_count == 2
+
+    async def test_reraises_when_reselect_finds_nothing(
+        self, select_person, insert_person, insert_user
+    ):
+        session = make_session()
+        select_person.side_effect = [None, None]
+        insert_person.side_effect = PersonEmailExistsError()
+
+        with pytest.raises(PersonEmailExistsError):
+            await call(session)
+
+        insert_user.assert_not_awaited()

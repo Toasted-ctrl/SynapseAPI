@@ -8,13 +8,13 @@ from database.administrators import (
     UserAdminRecord,
     select_user_admin_record_by_user_id,
 )
-from database.person import PersonDetails, get_person_by_person_id
-from database.session import get_db_session
-from database.user import (
-    UserIdentity,
-    UserNotFoundError,
-    select_user_person_record_by_user_id,
+from database.person import (
+    PersonNotFoundError,
+    PersonRecord,
+    select_person_by_person_id,
 )
+from database.session import get_db_session
+from database.user import UserIdentity
 
 from .models import AuthenticatedUserRead
 
@@ -34,34 +34,23 @@ async def me(
     user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ) -> AuthenticatedUserRead:
-
-    try:
-        u: UserIdentity = await select_user_person_record_by_user_id(
-            session=session, user_id=user.user_id
-        )
-    except UserNotFoundError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found"
-        )
-
-    p: PersonDetails | None = await get_person_by_person_id(
-        session=session, person_id=u.person_id
-    )
-    if p is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Person not found"
-        )
-
     a: UserAdminRecord | None = None
     try:
+        p: PersonRecord = await select_person_by_person_id(
+            session=session, person_id=user.person_id
+        )
         a = await select_user_admin_record_by_user_id(
             user_id=user.user_id, session=session
         )
+    except PersonNotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Person not found"
+        ) from e
     except NoAdminError as e:
         log.debug(str(e))
 
     return AuthenticatedUserRead(
-        user_id=u.user_id,
+        user_id=user.user_id,
         first_name=p.first_name,
         last_name=p.last_name,
         email=p.email,

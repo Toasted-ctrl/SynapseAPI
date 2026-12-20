@@ -9,6 +9,12 @@ from database.schemas.base import Base
 
 class PersonSchema(Base):
     __tablename__ = "user_persons"
+    __table_args__ = (
+        # One Person per email address. database.person.insert_person relies on
+        # this for ON CONFLICT. Only added when create_all creates the table, so
+        # existing tables need the constraint added by hand.
+        UniqueConstraint("blind_index_email", name="uq_user_persons_blind_index_email"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID, primary_key=True, default=lambda: uuid.uuid4()
