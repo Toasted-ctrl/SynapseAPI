@@ -18,7 +18,7 @@ from database.client import (
     select_client_identity_from_client_id,
 )
 from database.session import get_db_session
-from database.user_sessions import post_session
+from database.user_sessions import insert_session
 from security.encryption import decrypt
 from security.google import (
     ExchangedGoogleCode,
@@ -199,7 +199,7 @@ async def google_callback(
         url=decrypt(encrypted_redirect_uri), status_code=status.HTTP_302_FOUND
     )
 
-    session_id = await post_session(session=session, user_id=s_user.user_id)
+    session_id = await insert_session(session=session, user_id=s_user.user_id)
 
     response.set_cookie(
         key="session_id",

@@ -1,7 +1,7 @@
 import uuid
 
 import pytest
-from db_helpers import make_session, params, row
+from db_helpers import integrity_error, make_session, params, row
 from sqlalchemy.exc import IntegrityError
 
 from core.config import config
@@ -28,15 +28,6 @@ from security.hmac import hash_hmac
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("fake_crypto")]
 
 EMAIL = "jane@example.com"
-
-
-def integrity_error(sqlstate: str, constraint: str | None) -> IntegrityError:
-    """IntegrityError as raised by the asyncpg driver, carrying a Postgres
-    SQLSTATE and the violated constraint name."""
-    orig = Exception("integrity violation")
-    orig.sqlstate = sqlstate
-    orig.constraint_name = constraint
-    return IntegrityError("INSERT ...", {}, orig)
 
 
 class TestSelectUserPersonRecordByUserId:

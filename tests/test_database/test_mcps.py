@@ -2,7 +2,14 @@ import uuid
 from unittest.mock import AsyncMock
 
 import pytest
-from db_helpers import make_session, params, row
+from db_helpers import (
+    CHECK_VIOLATION,
+    UNIQUE_VIOLATION,
+    integrity_error,
+    make_session,
+    params,
+    row,
+)
 from sqlalchemy.exc import IntegrityError
 
 from database.mcp_servers import (
@@ -18,17 +25,6 @@ from database.mcp_servers import (
 from database.schemas.audit import AUDIT_ADMIN_SETTING
 
 pytestmark = pytest.mark.asyncio
-
-
-def integrity_error(sqlstate: str) -> IntegrityError:
-    """IntegrityError as raised by the asyncpg driver, carrying a Postgres SQLSTATE."""
-    orig = Exception("integrity violation")
-    orig.sqlstate = sqlstate
-    return IntegrityError("STATEMENT", {}, orig)
-
-
-UNIQUE_VIOLATION = "23505"
-CHECK_VIOLATION = "23514"
 
 
 class TestSelectMcpRecords:

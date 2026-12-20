@@ -75,6 +75,49 @@ Rules of thumb:
 
 Some older functions still use `get_`, `list_`, `create_`, `store_` or `post_`. New functions should follow the scheme above. Please rename older ones when you're working in that code anyway.
 
+## Module layout
+Python modules in `src/` are laid out in this order, so you know where to look for each part:
+
+1. **Imports**
+2. **Module-level setup and constants,** such as `log = get_logger()`, `router = APIRouter()` and constants like `USER_DOCUMENTS_NAME_SCOPE_USER_UQ`
+3. **Exceptions**
+4. **Data classes:** dataclasses, enums and Pydantic models
+5. **Private helpers,** with a leading underscore
+6. **Public functions,** including route handlers
+
+Constants go straight after the imports, not further down. They are the first thing a reader looks for, and classes defined below them can use them.
+
+The one exception is an object created from a class in the same module, such as `config = Config()` in `src/core/config.py`. It goes directly after that class, because it can't be created before the class exists.
+
+```python
+from dataclasses import dataclass
+from uuid import UUID
+
+from core.logging import get_logger
+
+log = get_logger()
+
+USER_DOCUMENTS_NAME_SCOPE_USER_UQ = "uq_user_documents_name_scope_user"
+
+
+class UserDocumentConflictError(Exception):
+    """Raised when a document with the same name and scope already exists for a User."""
+
+
+@dataclass(frozen=True)
+class UserDocumentRecord:
+    document_id: UUID
+    document_name: str
+
+
+def _is_skill_scope(scope: str) -> bool: ...
+
+
+async def insert_user_document(...) -> UUID: ...
+```
+
+Some older modules don't follow this order yet. Please reorder them when you're working in that code anyway.
+
 ## Error and log messages
 **Raised errors don't end with a period.** Error messages often get wrapped in other text, such as `f"{e}, please contact your administrator"` or a log line, so a trailing period ends up in the middle of a sentence. This also applies to the `detail` of an `HTTPException`.
 

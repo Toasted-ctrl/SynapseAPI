@@ -3,7 +3,26 @@ from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
-from sqlalchemy.exc import NoResultFound
+from sqlalchemy.exc import IntegrityError, NoResultFound
+
+UNIQUE_VIOLATION = "23505"
+FOREIGN_KEY_VIOLATION = "23503"
+CHECK_VIOLATION = "23514"
+
+
+def integrity_error(
+    sqlstate: str = UNIQUE_VIOLATION, constraint: str | None = None
+) -> IntegrityError:
+    """IntegrityError shaped as SQLAlchemy raises it on the asyncpg driver: orig is
+    SQLAlchemy's adapter error carrying only the SQLSTATE, and the original asyncpg
+    error, with the violated constraint's name, is chained as orig.__cause__."""
+    cause = Exception("asyncpg error")
+    cause.sqlstate = sqlstate
+    cause.constraint_name = constraint
+    orig = Exception("adapted error")
+    orig.sqlstate = orig.pgcode = sqlstate
+    orig.__cause__ = cause
+    return IntegrityError("STATEMENT", {}, orig)
 
 
 def fake_encrypt(content: str) -> str:

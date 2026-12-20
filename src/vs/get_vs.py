@@ -17,23 +17,23 @@ class VectorStore(str, Enum):
 def get_vector_store(
     vs_collection_name: str,
     vs_vendor: VectorStore,
-    vs_port: int,
+    vs_port: int | None,
     vs_base_url: str,
     vs_encrypted_api_key: str | None,
-    e_model: str,
-    e_base_url: str,
-    e_langchain_con: LangChainCon,
-    e_encrypted_api_key: str,
-    e_dimensions: int,
+    embedding_model: str,
+    embedding_base_url: str,
+    embedding_langchain_con: LangChainCon,
+    embedding_encrypted_api_key: str,
+    embedding_dimensions: int,
 ) -> QdrantVectorStore:
     """Creates and returns a Qdrant Vector Store instance."""
 
     emb = _build_embedding_model(
-        langchain_con=e_langchain_con,
-        model=e_model,
-        base_url=e_base_url,
-        dimensions=e_dimensions,
-        encrypted_api_key=e_encrypted_api_key,
+        langchain_con=embedding_langchain_con,
+        model=embedding_model,
+        base_url=embedding_base_url,
+        dimensions=embedding_dimensions,
+        encrypted_api_key=embedding_encrypted_api_key,
     )
 
     match vs_vendor:

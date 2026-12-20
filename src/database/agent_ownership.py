@@ -46,5 +46,5 @@ async def ensure_agent_owned_by_user(
     ).scalar_one_or_none()
     if exists is None:
         raise AgentNotFoundOrNotOwnedError(
-            f"Agent {agent_id} does not exist or is not owned by user {user_id}."
+            f"Agent {agent_id} does not exist or is not owned by user {user_id}"
         )

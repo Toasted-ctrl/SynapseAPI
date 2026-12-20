@@ -14,11 +14,15 @@ async def delete_document_from_qdrant_by_user_document_id(
     user_document_id: uuid.UUID,
     collection_name: str,
     url: str,
-    port: int,
-    encrypted_api_key: str,
+    port: int | None,
+    encrypted_api_key: str | None,
 ) -> None:
 
-    qdrant = AsyncQdrantClient(url=url, api_key=decrypt(encrypted_api_key), port=port)
+    qdrant = AsyncQdrantClient(
+        url=url,
+        api_key=decrypt(encrypted_api_key) if encrypted_api_key else None,
+        port=port,
+    )
 
     try:
         result = await qdrant.delete(

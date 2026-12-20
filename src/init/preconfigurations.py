@@ -171,18 +171,20 @@ async def create_preconfigured_vector_store_collections() -> None:
     async with get_db_session_ctx() as session:
         for col in data:
             try:
-                await insert_vector_store_collection_record(
-                    session=session,
-                    name=col.get("name"),
-                    vector_store_id=uuid.UUID(col.get("vector_store_id")),
-                    e_provider=col.get("embedding_provider"),
-                    e_model=col.get("embedding_model"),
-                    e_dimensions=col.get("embedding_dimensions"),
-                    e_api_key=encrypt(col.get("api_key")),
-                    scope=col.get("scope"),
-                    id=uuid.UUID(col.get("id")),
-                    required_filters=col.get("required_filters"),
-                )
+                # Savepoint so an existing collection doesn't abort the rest.
+                async with session.begin_nested():
+                    await insert_vector_store_collection_record(
+                        session=session,
+                        name=col.get("name"),
+                        vector_store_id=uuid.UUID(col.get("vector_store_id")),
+                        embedding_provider=col.get("embedding_provider"),
+                        embedding_model=col.get("embedding_model"),
+                        embedding_dimensions=col.get("embedding_dimensions"),
+                        embedding_encrypted_api_key=encrypt(col.get("api_key")),
+                        scope=col.get("scope"),
+                        id=uuid.UUID(col.get("id")),
+                        required_metadata=col.get("required_metadata"),
+                    )
             except VectorStoreCollectionAlreadyExistsError as e:
                 log.info(f"{e}, skipping.")
 

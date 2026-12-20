@@ -7,10 +7,11 @@ from auth.user import authenticate_user
 from core.logging import get_logger
 from database.session import get_db_session
 from database.user import UserIdentity
+from database.user_documents import UserDocumentConflictError
 from database.user_skills import (
     SkillDescription,
     get_user_skill_by_skill_id,
-    post_user_skill,
+    insert_user_skill,
     update_user_skill_by_skill_id,
 )
 
@@ -44,7 +45,7 @@ async def create_skill(
             status_code=status.HTTP_404_NOT_FOUND, detail=f"Unsupported scope: {scope}"
         )
     try:
-        skill_id = await post_user_skill(
+        skill_id = await insert_user_skill(
             session=session,
             user_id=user.user_id,
             name=payload.name,
@@ -61,6 +62,8 @@ async def create_skill(
             message=f"Skill '{payload.name}' created successfully",
         )
 
+    except UserDocumentConflictError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     except ValueError as e:
         log.error(f"Value error creating skill: {e}")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))

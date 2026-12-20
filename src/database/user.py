@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.config import config
 from core.logging import get_logger
 from database.client import ClientType
+from database.integrity import is_unique_violation
 from database.schemas.clients import ClientSchema
 from database.schemas.user_person import PersonSchema, UserSchema
 from security.encryption import decrypt
@@ -78,27 +79,6 @@ USERS_PERSON_CLIENT_UQ = "uq_users_person_client"
 USERS_CLIENT_LOGIN_UQ = "uq_users_client_login"
 
 
-def _unique_violation_constraint(exc: IntegrityError) -> str | None:
-    """The name of the unique constraint an IntegrityError violated, or None if
-    it is not a unique violation.
-
-    Matches Postgres SQLSTATE 23505 (unique_violation), distinguishing it from
-    any other integrity violation (e.g. a foreign key violation). The constraint
-    name is read from the driver's error: asyncpg exposes it as a direct
-    attribute, psycopg via diag.
-    """
-    original = getattr(exc, "orig", None)
-    if original is None:
-        return None
-    sqlstate = getattr(original, "sqlstate", None) or getattr(original, "pgcode", None)
-    if sqlstate != "23505":
-        return None
-    diag = getattr(original, "diag", None)
-    return getattr(diag, "constraint_name", None) or getattr(
-        original, "constraint_name", None
-    )
-
-
 @dataclass(frozen=True)
 class UserIdentity:
     user_id: UUID
@@ -141,6 +121,23 @@ class UserClientDetails:
     client_id: UUID
     client_type: ClientType
     client_name: str
+
+
+async def ensure_user_exists(session: AsyncSession, user_id: UUID) -> None:
+    """Verifies that a User with the given ID exists.
+
+    Args:
+        session: The async database session.
+        user_id: The ID of the User to check.
+
+    Raises:
+        UserNotFoundError: If no User with the given ID exists.
+    """
+    exists = (
+        await session.execute(select(UserSchema.id).where(UserSchema.id == user_id))
+    ).scalar_one_or_none()
+    if exists is None:
+        raise UserNotFoundError(user_id=user_id)
 
 
 async def select_user_person_record_by_user_id(
@@ -292,12 +289,11 @@ async def insert_user(
     try:
         await session.flush()
     except IntegrityError as e:
-        constraint = _unique_violation_constraint(e)
-        if constraint == USERS_PERSON_CLIENT_UQ:
+        if is_unique_violation(e, USERS_PERSON_CLIENT_UQ):
             raise UserPersonClientConflictError(
                 person_id=person_id, client_id=client_id
             ) from e
-        if constraint == USERS_CLIENT_LOGIN_UQ:
+        if is_unique_violation(e, USERS_CLIENT_LOGIN_UQ):
             raise UserExternalLoginConflictError(
                 client_id=client_id, login_provider=login_provider
             ) from e

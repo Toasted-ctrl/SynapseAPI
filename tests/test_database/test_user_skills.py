@@ -5,19 +5,20 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from db_helpers import fake_decrypt, fake_encrypt, make_session, row
 
-from database.schemas.user_skills import UserSkillsT
+from database.schemas.user_skills import UserSkillSchema
+from database.user_documents import UserDocumentConflictError
 from database.user_skills import (
     SkillDescription,
     get_user_skill_by_skill_id,
-    post_user_skill,
+    insert_user_skill,
     update_user_skill_by_skill_id,
 )
 
 pytestmark = pytest.mark.asyncio
 
 
-class TestPostUserSkill:
-    """Tests for post_user_skill function."""
+class TestInsertUserSkill:
+    """Tests for insert_user_skill function."""
 
     @patch("database.user_skills.encrypt", side_effect=fake_encrypt)
     @patch("database.user_skills.decrypt", side_effect=fake_decrypt)
@@ -32,15 +33,16 @@ class TestPostUserSkill:
             "properties": {"param1": {"type": "string"}},
         }
 
-        # Mock store_user_document to return a document_id
+        # Mock insert_user_document to return a document_id
         document_id = uuid.uuid4()
 
         with (
             patch(
-                "database.user_skills.store_user_document", new_callable=AsyncMock
+                "database.user_skills.insert_user_document", new_callable=AsyncMock
             ) as mock_store_doc,
             patch(
-                "database.user_skills.get_vector_store_settings", new_callable=AsyncMock
+                "database.user_skills.select_vector_store_config_by_scope",
+                new_callable=AsyncMock,
             ) as mock_get_vs_settings,
             patch(
                 "database.user_skills.select_all_provider_configurations",
@@ -67,12 +69,12 @@ class TestPostUserSkill:
             mock_vs_config.vs_port = 6333
             mock_vs_config.vs_base_url = "http://localhost"
             mock_vs_config.vs_encrypted_api_key = "encrypted_key"
-            mock_vs_config.e_model = "test-model"
-            mock_vs_config.e_provider = "openai"
-            mock_vs_config.e_api_key = "api_key"
-            mock_vs_config.e_dimensions = 1536
+            mock_vs_config.embedding_model = "test-model"
+            mock_vs_config.embedding_provider = "openai"
+            mock_vs_config.embedding_encrypted_api_key = "api_key"
+            mock_vs_config.embedding_dimensions = 1536
             mock_vs_config.scope = "user_vs_skills"
-            mock_vs_config.required_filters = ["user-id", "scope"]
+            mock_vs_config.required_metadata = ["user-id", "scope"]
             mock_get_vs_settings.return_value = mock_vs_config
 
             # Mock provider configuration
@@ -99,7 +101,7 @@ class TestPostUserSkill:
             session = make_session()
 
             # Call function
-            result = await post_user_skill(
+            result = await insert_user_skill(
                 session=session,
                 user_id=user_id,
                 name=skill_name,
@@ -112,7 +114,7 @@ class TestPostUserSkill:
             # Assertions
             assert isinstance(result, uuid.UUID)
 
-            # Check that store_user_document was called correctly
+            # Check that insert_user_document was called correctly
             mock_store_doc.assert_awaited_once_with(
                 session=session,
                 user_id=user_id,
@@ -120,10 +122,10 @@ class TestPostUserSkill:
                 scope="user_vs_skills",
             )
 
-            # Check that UserSkillsT record was created
+            # Check that UserSkillSchema record was created
             assert len(session.added) == 1
             added_skill = session.added[0]
-            assert isinstance(added_skill, UserSkillsT)
+            assert isinstance(added_skill, UserSkillSchema)
             assert added_skill.user_id == user_id
             assert added_skill.name == skill_name
             # Fields are encrypted - decrypt them for comparison
@@ -170,8 +172,6 @@ class TestGetUserSkillBySkillId:
             skill_text="def test(): pass",
             parameters_schema={"type": "object"},
             is_encrypted=False,
-            created_date=None,
-            created_by="test_user",
         )
 
         # Create session with the skill in the database
@@ -223,8 +223,6 @@ class TestGetUserSkillBySkillId:
             skill_text="def other(): pass",
             parameters_schema={},
             is_encrypted=False,
-            created_date=None,
-            created_by="other_user",
         )
 
         # Create session - will return None because user_id doesn't match
@@ -251,8 +249,6 @@ class TestGetUserSkillBySkillId:
             skill_text="def test(): pass",
             parameters_schema=None,
             is_encrypted=False,
-            created_date=None,
-            created_by="test_user",
         )
 
         session = make_session(execute=[mock_skill])
@@ -279,8 +275,6 @@ class TestGetUserSkillBySkillId:
             description="A simple skill",
             skill_text="def simple(): pass",
             parameters_schema={},
-            created_date=None,
-            created_by="test_user",
         )
 
         session = make_session(execute=[mock_skill])
@@ -302,10 +296,11 @@ class TestGetUserSkillBySkillId:
 
         with (
             patch(
-                "database.user_skills.store_user_document", new_callable=AsyncMock
+                "database.user_skills.insert_user_document", new_callable=AsyncMock
             ) as mock_store_doc,
             patch(
-                "database.user_skills.get_vector_store_settings", new_callable=AsyncMock
+                "database.user_skills.select_vector_store_config_by_scope",
+                new_callable=AsyncMock,
             ) as mock_get_vs_settings,
             patch(
                 "database.user_skills.select_all_provider_configurations",
@@ -325,8 +320,8 @@ class TestGetUserSkillBySkillId:
             mock_store_doc.return_value = uuid.uuid4()
 
             mock_vs_config = MagicMock()
-            mock_vs_config.required_filters = []
-            mock_vs_config.e_provider = "openai"
+            mock_vs_config.required_metadata = []
+            mock_vs_config.embedding_provider = "openai"
             mock_get_vs_settings.return_value = mock_vs_config
 
             mock_registry = MagicMock()
@@ -341,7 +336,7 @@ class TestGetUserSkillBySkillId:
 
             session = make_session()
 
-            await post_user_skill(
+            await insert_user_skill(
                 session=session,
                 user_id=user_id,
                 name="test_skill",
@@ -370,10 +365,11 @@ class TestGetUserSkillBySkillId:
 
         with (
             patch(
-                "database.user_skills.store_user_document", new_callable=AsyncMock
+                "database.user_skills.insert_user_document", new_callable=AsyncMock
             ) as mock_store_doc,
             patch(
-                "database.user_skills.get_vector_store_settings", new_callable=AsyncMock
+                "database.user_skills.select_vector_store_config_by_scope",
+                new_callable=AsyncMock,
             ) as mock_get_vs_settings,
         ):
             # Setup successful document storage
@@ -387,7 +383,7 @@ class TestGetUserSkillBySkillId:
             # The function now re-raises vector store exceptions
             # but database records are still created before the exception
             with pytest.raises(Exception, match="Vector Store error"):
-                await post_user_skill(
+                await insert_user_skill(
                     session=session,
                     user_id=user_id,
                     name="test_skill",
@@ -398,25 +394,22 @@ class TestGetUserSkillBySkillId:
 
             # Database records should still be created (no commit call since session is context managed)
             assert len(session.added) == 1
-            assert isinstance(session.added[0], UserSkillsT)
+            assert isinstance(session.added[0], UserSkillSchema)
             session.commit.assert_not_awaited()
 
-    @patch("database.user_skills.store_user_document", new_callable=AsyncMock)
+    @patch("database.user_skills.insert_user_document", new_callable=AsyncMock)
     async def test_duplicate_document_raises_error(self, mock_store_doc):
         """Test that duplicate document names raise an error."""
         user_id = uuid.uuid4()
 
-        mock_store_doc.side_effect = ValueError(
-            "File 'test_skill' with scope 'user_vs_skills' scope already exists."
+        mock_store_doc.side_effect = UserDocumentConflictError(
+            user_id=user_id, scope="user_vs_skills", name="test_skill"
         )
 
         session = make_session()
 
-        with pytest.raises(
-            ValueError,
-            match="File 'test_skill' with scope 'user_vs_skills' scope already exists",
-        ):
-            await post_user_skill(
+        with pytest.raises(UserDocumentConflictError):
+            await insert_user_skill(
                 session=session,
                 user_id=user_id,
                 name="test_skill",
@@ -446,8 +439,6 @@ class TestUpdateUserSkillBySkillId:
                 "type": "object",
                 "properties": {"param1": {"type": "string"}},
             },
-            created_date=None,
-            created_by="test_user",
         )
 
         # Create session with the skill
@@ -514,8 +505,6 @@ class TestUpdateUserSkillBySkillId:
             description="Other user's skill",
             skill_text="def other(): pass",
             parameters_schema={},
-            created_date=None,
-            created_by="other_user",
         )
 
         # Session will return None because the user_id in the where clause doesn't match
@@ -544,8 +533,6 @@ class TestUpdateUserSkillBySkillId:
             description="A skill",
             skill_text="old instructions",
             parameters_schema={},
-            created_date=None,
-            created_by="test_user",
         )
 
         session = make_session(execute=[existing_skill])
@@ -573,8 +560,6 @@ class TestUpdateUserSkillBySkillId:
             description="A skill",
             skill_text="old",
             parameters_schema={},
-            created_date=None,
-            created_by="test_user",
         )
 
         session = make_session(execute=[existing_skill])
@@ -609,8 +594,6 @@ class TestUpdateUserSkillBySkillId:
             description=original_description,
             skill_text="old instructions",
             parameters_schema=original_params,
-            created_date=None,
-            created_by="test_user",
         )
 
         session = make_session(execute=[existing_skill])

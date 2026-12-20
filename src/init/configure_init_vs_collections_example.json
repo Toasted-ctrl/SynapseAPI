@@ -6,7 +6,7 @@
         "embedding_model": "Embedding model used for the collection",
         "embedding_dimensions": 1024,
         "access_type": "Access type, i.e., Agent Memory, User Memory, etc.",
-        "required_filters": [
+        "required_metadata": [
             "document_name",
             "document_id"
         ],

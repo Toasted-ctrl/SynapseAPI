@@ -1,17 +1,18 @@
-import uuid
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.user import authenticate_user
-from database.documents_users import (
-    delete_user_document_by_document_id,
-    get_user_documents_by_scope,
-)
 from database.session import get_db_session
 from database.user import UserIdentity
+from database.user_documents import (
+    UserDocumentNotFoundError,
+    delete_user_document_by_document_id,
+    select_user_documents_by_scope,
+)
 
-from .models import DocumentDeleteRead, DocumentsRead
+from .models import Document, DocumentDeleteRead, DocumentsRead
 
 router = APIRouter()
 
@@ -30,9 +31,12 @@ async def get_documents(
     if scope in ["user_vs_files", "user_vs_memories", "user_vs_skills"]:
         return DocumentsRead(
             documents_scope=scope,
-            documents=await get_user_documents_by_scope(
-                session=session, user_id=user.user_id, scope=scope
-            ),
+            documents=[
+                Document(id=d.document_id, name=d.document_name)
+                for d in await select_user_documents_by_scope(
+                    session=session, user_id=user.user_id, scope=scope
+                )
+            ],
         )
     else:
         raise HTTPException(
@@ -44,29 +48,21 @@ async def get_documents(
 @router.delete(
     "/documents",
     tags=["Documents"],
-    description="Delete a document by document_id and scope.",
+    description="Delete a document by document_id.",
     response_model=DocumentDeleteRead,
 )
 async def delete_document(
-    document_id: str,
-    scope: str,
+    document_id: UUID,
     user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ) -> DocumentDeleteRead:
     try:
-        if scope in ["user_vs_files", "user_vs_memories", "user_vs_skills"]:
-            user_document_id = uuid.UUID(document_id)
-            docid = await delete_user_document_by_document_id(
-                session=session, user_id=user.user_id, document_id=user_document_id
-            )
-        else:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Unsupported scope: '{scope}'",
-            )
-        return DocumentDeleteRead(id=docid, is_deleted=True)
-    except ValueError as e:
+        docid = await delete_user_document_by_document_id(
+            session=session, user_id=user.user_id, document_id=document_id
+        )
+    except UserDocumentNotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Failed to delete document: {e!s}",
-        )
+        ) from e
+    return DocumentDeleteRead(id=docid, is_deleted=True)

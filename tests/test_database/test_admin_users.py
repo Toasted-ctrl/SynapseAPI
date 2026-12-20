@@ -5,8 +5,8 @@ from db_helpers import make_session, params, row
 
 from database.administrators import (
     NoAdminError,
+    UserAdminConflictError,
     UserAdminRecord,
-    UserAlreadyAdminError,
     insert_user_admin_record,
     select_user_admin_record_by_user_id,
 )
@@ -56,6 +56,7 @@ class TestSelectUserAdminRecordByUserId:
             await select_user_admin_record_by_user_id(user_id=user_id, session=session)
 
         assert f"User {user_id} is not an Administrator" in str(exc_info.value)
+        assert exc_info.value.user_id == user_id
 
     async def test_filters_on_user_id(self):
         """Test that the query filters on user_id."""
@@ -79,21 +80,22 @@ class TestInsertUserAdminRecord:
     """Tests for the insert_user_admin_record database function."""
 
     async def test_raises_when_user_is_already_admin(self):
-        """Test that UserAlreadyAdminError is raised when the user is already an admin."""
+        """Test that UserAdminConflictError is raised when the user is already an admin."""
         user_id = uuid.uuid4()
         session = make_session(execute=[make_admin(user_id, is_super_admin=True)])
 
-        with pytest.raises(UserAlreadyAdminError) as exc_info:
+        with pytest.raises(UserAdminConflictError) as exc_info:
             await insert_user_admin_record(user_id=user_id, session=session)
 
-        assert f"User {user_id} is already an Administrator." in str(exc_info.value)
+        assert f"User {user_id} is already an Administrator" in str(exc_info.value)
+        assert exc_info.value.user_id == user_id
 
     async def test_does_not_write_when_user_is_already_admin(self):
         """Test that no row is added or flushed for an existing admin."""
         user_id = uuid.uuid4()
         session = make_session(execute=[make_admin(user_id)])
 
-        with pytest.raises(UserAlreadyAdminError):
+        with pytest.raises(UserAdminConflictError):
             await insert_user_admin_record(user_id=user_id, session=session)
 
         session.add.assert_not_called()

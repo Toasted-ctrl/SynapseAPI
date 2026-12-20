@@ -3,7 +3,13 @@ import uuid
 from unittest.mock import patch
 
 import pytest
-from db_helpers import make_session, params, row
+from db_helpers import (
+    FOREIGN_KEY_VIOLATION,
+    integrity_error,
+    make_session,
+    params,
+    row,
+)
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 
@@ -101,14 +107,6 @@ def stored_decision_settings(config: DecisionAgentConfigurationCreate) -> dict:
 def agent_row(**kwargs):
     """An AgentConfigT row with the column fields defaulted."""
     return row(**{"description": None, "agent_type": "Conversational", **kwargs})
-
-
-def integrity_error(constraint: str) -> IntegrityError:
-    return IntegrityError(
-        "INSERT ...",
-        {},
-        Exception(f'duplicate key value violates unique constraint "{constraint}"'),
-    )
 
 
 def mcp_row(mcp_id: uuid.UUID):
@@ -247,7 +245,9 @@ class TestCreateAgentConfiguration:
 
     async def test_raises_name_taken_on_concurrent_insert(self):
         session = make_session(execute=[None])
-        session.flush.side_effect = integrity_error("uq_agent_configs_owner_name")
+        session.flush.side_effect = integrity_error(
+            constraint="uq_agent_configs_owner_name"
+        )
 
         with pytest.raises(AgentNameTakenError, match="already exists"):
             await create_agent_configuration(
@@ -256,7 +256,9 @@ class TestCreateAgentConfiguration:
 
     async def test_reraises_other_integrity_errors(self):
         session = make_session(execute=[None])
-        session.flush.side_effect = integrity_error("agent_configs_owner_user_id_fkey")
+        session.flush.side_effect = integrity_error(
+            FOREIGN_KEY_VIOLATION, constraint="agent_configs_owner_user_id_fkey"
+        )
 
         with pytest.raises(IntegrityError):
             await create_agent_configuration(
