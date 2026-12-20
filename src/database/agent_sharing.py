@@ -16,7 +16,7 @@ from .user import ensure_user_exists
 log = get_logger()
 
 
-class AgentSharingError(ValueError):
+class AgentSharingError(Exception):
     """Base exception for all agent sharing errors."""
 
     pass
@@ -25,21 +25,21 @@ class AgentSharingError(ValueError):
 class AgentAlreadySharedError(AgentSharingError):
     """The Agent is already shared with the User."""
 
-    def __init__(self, agent_id: UUID, user_id: UUID) -> None:
+    def __init__(self, agent_id: UUID, user_id: UUID):
         super().__init__(f"Agent {agent_id} is already shared with user {user_id}")
 
 
 class AgentOwnedByUserError(AgentSharingError):
     """The Agent attempted to be shared with the User is already owned by the User."""
 
-    def __init__(self) -> None:
+    def __init__(self):
         super().__init__("Agents cannot be shared with their owner")
 
 
 class AgentNotSharedWithUserError(AgentSharingError):
     """The Agent is not shared with the specified User."""
 
-    def __init__(self, agent_id: UUID, user_id: UUID) -> None:
+    def __init__(self, agent_id: UUID, user_id: UUID):
         super().__init__(f"Agent {agent_id} is not shared with user {user_id}")
 
 
