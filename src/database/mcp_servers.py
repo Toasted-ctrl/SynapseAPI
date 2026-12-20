@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.logging import get_logger
 
 from .audit import set_audit_admin
+from .integrity import is_unique_violation
 from .mcp_access import MCPError
 from .schemas.mcp_servers import MCPServerSchema
 
@@ -15,7 +16,6 @@ log = get_logger()
 
 # Postgres SQLSTATE for unique_violation. `name` is the only unique column on
 # mcp_servers (besides the generated primary key), so this means a name clash.
-_UNIQUE_VIOLATION = "23505"
 
 
 @dataclass(frozen=True)
@@ -94,7 +94,7 @@ async def _flush_or_name_conflict(session: AsyncSession, name: str) -> None:
     try:
         await session.flush()
     except IntegrityError as e:
-        if getattr(e.orig, "sqlstate", None) == _UNIQUE_VIOLATION:
+        if is_unique_violation(e):
             raise MCPNameConflictError(mcp_name=name) from e
         raise
 

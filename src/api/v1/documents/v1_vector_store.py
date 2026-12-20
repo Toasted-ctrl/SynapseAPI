@@ -4,7 +4,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.user import authenticate_user
 from core.logging import get_logger
-from database.documents_users import store_user_document
 from database.provider_configurations import (
     ProviderKeyConfiguration,
     ProviderKeyRegistry,
@@ -12,6 +11,7 @@ from database.provider_configurations import (
 )
 from database.session import get_db_session
 from database.user import UserIdentity
+from database.user_documents import UserDocumentConflictError, insert_user_document
 from database.vector_store import VectorStoreConfig, get_vector_store_settings
 from vs.get_vs import get_vector_store
 from vs.save_docs import VectorStoreScope, save_docs
@@ -48,15 +48,18 @@ async def store_semantic_document(
         )
 
     udids = []
-    for metadata in payload.metadatas:
-        udids.append(
-            await store_user_document(
-                session=session,
-                user_id=user.user_id,
-                name=metadata.document_name,
-                scope=scope,
+    try:
+        for metadata in payload.metadatas:
+            udids.append(
+                await insert_user_document(
+                    session=session,
+                    user_id=user.user_id,
+                    name=metadata.document_name,
+                    scope=scope,
+                )
             )
-        )
+    except UserDocumentConflictError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
 
     vscf: VectorStoreConfig = await get_vector_store_settings(
         session=session, scope=scope

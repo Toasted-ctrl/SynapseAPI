@@ -1,26 +1,26 @@
 import json
-import uuid
 from dataclasses import dataclass
 from typing import Any
+from uuid import UUID
 
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
-from database.documents_users import store_user_document
 from database.provider_configurations import (
     ProviderKeyConfiguration,
     ProviderKeyRegistry,
     select_all_provider_configurations,
 )
+from database.user_documents import insert_user_document
 from database.vector_store import VectorStoreConfig, get_vector_store_settings
 from security.encryption import decrypt, encrypt
 from vs.delete_document import delete_document_from_qdrant_by_user_document_id
 from vs.get_vs import get_vector_store
 from vs.save_docs import VectorStoreScope, save_docs
 
-from .schemas.user_skills import UserSkillsT
+from .schemas.user_skills import UserSkillSchema
 
 log = get_logger()
 
@@ -43,14 +43,11 @@ def _encrypt_field(data: Any) -> Any:
     """
     if data is None:
         return None
-
     if isinstance(data, dict):
         # Encrypt dict as JSON string with marker
         return {"__encrypted__": True, "data": encrypt(json.dumps(data))}
-
     if isinstance(data, str):
         return encrypt(data)
-
     # For other types, convert to string first
     return encrypt(str(data))
 
@@ -100,29 +97,24 @@ def _encrypt_skill_data(
     Returns a dict with encrypted values for the specified fields.
     """
     result: dict[str, Any] = {}
-
     if _should_encrypt("description") and is_encrypted:
         result["description"] = _encrypt_field(description)
     else:
         result["description"] = description
-
     if _should_encrypt("skill_text") and is_encrypted:
         result["skill_text"] = _encrypt_field(skill_text)
     else:
         result["skill_text"] = skill_text
-
     if _should_encrypt("parameters_schema") and is_encrypted:
         result["parameters_schema"] = _encrypt_field(parameters_schema)
     else:
         result["parameters_schema"] = parameters_schema
-
     result["name"] = name
     result["is_encrypted"] = is_encrypted
-
     return result
 
 
-def _decrypt_skill_data_from_row(skill: UserSkillsT) -> dict[str, Any]:
+def _decrypt_skill_data_from_row(skill: UserSkillSchema) -> dict[str, Any]:
     """Decrypts skill data from a database row.
 
     Checks the is_encrypted flag and decrypts fields accordingly.
@@ -134,8 +126,6 @@ def _decrypt_skill_data_from_row(skill: UserSkillsT) -> dict[str, Any]:
     result["user_id"] = skill.user_id
     result["name"] = skill.name
     result["is_encrypted"] = skill.is_encrypted
-    result["created_date"] = skill.created_date
-    result["created_by"] = skill.created_by
 
     # Decrypt encrypted fields
     result["description"] = _decrypt_field(skill.description, skill.is_encrypted)
@@ -147,17 +137,17 @@ def _decrypt_skill_data_from_row(skill: UserSkillsT) -> dict[str, Any]:
     return result
 
 
-async def post_user_skill(
+async def insert_user_skill(
     session: AsyncSession,
-    user_id: uuid.UUID,
+    user_id: UUID,
     name: str,
     description: str,
     skill_text: str,
     scope: str,
     parameters_schema: dict | None = None,
     encrypt: bool = True,
-) -> uuid.UUID:
-    """Creates a user skill record, stores it in the UserSkillsT table, and saves the description to the Vector Store.
+) -> UUID:
+    """Creates a user skill record, stores it in the user_skills table, and saves the description to the Vector Store.
 
     Args:
         session: Async database session
@@ -170,11 +160,11 @@ async def post_user_skill(
         encrypt: Whether to encrypt the sensitive fields (default: True)
 
     Returns:
-        The ID of the created UserSkillsT record
+        The ID of the created UserSkillSchema record
     """
 
     # Step 1: Create document record with scope user_vs_skills
-    document_id = await store_user_document(
+    document_id = await insert_user_document(
         session=session, user_id=user_id, name=name, scope="user_vs_skills"
     )
 
@@ -189,8 +179,8 @@ async def post_user_skill(
         is_encrypted=encrypt,
     )
 
-    # Step 3: Create UserSkillsT entry with encrypted data
-    user_skill = UserSkillsT(
+    # Step 3: Create UserSkillSchema entry with encrypted data
+    user_skill = UserSkillSchema(
         id=document_id,
         user_id=user_id,
         name=name,
@@ -204,7 +194,9 @@ async def post_user_skill(
     await session.flush()
 
     skill_id = user_skill.id
-    log.debug(f"Created UserSkillsT record with ID '{skill_id}' (encrypted={encrypt})")
+    log.debug(
+        f"Created UserSkillSchema record with ID '{skill_id}' (encrypted={encrypt})"
+    )
 
     # Step 4: Store description in Vector Store
     # Note: We store the ORIGINAL (unencrypted) description for search purposes
@@ -262,7 +254,7 @@ async def post_user_skill(
 
 @dataclass(frozen=True)
 class SkillDescription:
-    skill_id: uuid.UUID
+    skill_id: UUID
     name: str
     description: str | None
     instructions: str
@@ -271,7 +263,7 @@ class SkillDescription:
 
 
 async def get_user_skill_by_skill_id(
-    session: AsyncSession, user_id: uuid.UUID, skill_id: uuid.UUID
+    session: AsyncSession, user_id: UUID, skill_id: UUID
 ) -> SkillDescription:
     """Fetches a user skill record, and returns it as a SkillDescription object.
 
@@ -279,8 +271,8 @@ async def get_user_skill_by_skill_id(
     """
     skill = (
         await session.execute(
-            select(UserSkillsT).where(
-                UserSkillsT.id == skill_id, UserSkillsT.user_id == user_id
+            select(UserSkillSchema).where(
+                UserSkillSchema.id == skill_id, UserSkillSchema.user_id == user_id
             )
         )
     ).scalar_one_or_none()
@@ -303,8 +295,8 @@ async def get_user_skill_by_skill_id(
 
 async def update_user_skill_by_skill_id(
     session: AsyncSession,
-    user_id: uuid.UUID,
-    skill_id: uuid.UUID,
+    user_id: UUID,
+    skill_id: UUID,
     name: str | None = None,
     instructions: str | None = None,
     description: str | None = None,
@@ -327,8 +319,8 @@ async def update_user_skill_by_skill_id(
     """
     skill = (
         await session.execute(
-            select(UserSkillsT).where(
-                UserSkillsT.id == skill_id, UserSkillsT.user_id == user_id
+            select(UserSkillSchema).where(
+                UserSkillSchema.id == skill_id, UserSkillSchema.user_id == user_id
             )
         )
     ).scalar_one_or_none()

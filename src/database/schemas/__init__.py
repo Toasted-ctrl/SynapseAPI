@@ -9,7 +9,6 @@ from .agent_sharing import AgentSharingSchema
 from .base import Base
 from .clients import ClientSchema
 from .currency_exchange_rates import CurrencyExchangeRateSchema
-from .documents_user import DocumentsUsersT
 from .mcp_access import MCPAccessSchema
 from .mcp_servers import MCPServerSchema
 from .message_run_content import MessageRunContentSchema
@@ -20,9 +19,10 @@ from .provider_models import ProviderModelSchema
 from .provider_models_pricing import ProviderModelPricingSchema
 from .provider_models_sampling import ProviderModelSamplingSchema
 from .provider_records import ProviderSchema
+from .user_documents import UserDocumentSchema
 from .user_person import PersonSchema, UserSchema
 from .user_sessions import UserSessionSchema
-from .user_skills import UserSkillsT
+from .user_skills import UserSkillSchema
 from .user_spend_limit import UserSpendLimitSchema
 from .vector_store import VectorStoreSettingsT
 from .vector_store_collections import VectorStoreCollectionT
@@ -39,7 +39,7 @@ __all__ = [
     "ProviderSchema",
     "ClientSchema",
     "CurrencyExchangeRateSchema",
-    "DocumentsUsersT",  # TODO: Requires rework
+    "UserDocumentSchema",
     "MCPAccessSchema",
     "MCPServerSchema",
     "MessageRunContentSchema",
@@ -47,7 +47,7 @@ __all__ = [
     "MessageThreadSchema",
     "PersonSchema",
     "UserSessionSchema",
-    "UserSkillsT",  # TODO: Requires rework
+    "UserSkillSchema",
     "UserSpendLimitSchema",
     "VectorStoreSettingsT",  # TODO: Requires rework
     "VectorStoreCollectionT",  # TODO: Requires rework

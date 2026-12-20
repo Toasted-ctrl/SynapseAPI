@@ -18,6 +18,7 @@ from api.v1.playground.models import (
 from core.logging import get_logger
 from security.encryption import decrypt, encrypt
 
+from .integrity import is_unique_violation
 from .mcp_servers import select_active_mcps_by_mcp_ids
 from .schemas.agent_configurations import AgentConfigurationSchema
 from .schemas.agent_sharing import AgentSharingSchema
@@ -140,7 +141,7 @@ async def _flush_or_name_taken(session: AsyncSession, name: str) -> None:
     try:
         await session.flush()
     except IntegrityError as e:
-        if NAME_UNIQUE_CONSTRAINT in str(e.orig):
+        if is_unique_violation(e, NAME_UNIQUE_CONSTRAINT):
             raise AgentNameTakenError(f"An agent named '{name}' already exists") from e
         raise
 

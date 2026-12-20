@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.logging import get_logger
 
 from .administrators import NoAdminError, select_user_admin_record_by_user_id
+from .integrity import is_unique_violation
 from .schemas.mcp_access import MCPAccessSchema
 from .schemas.mcp_servers import MCPServerSchema
 
@@ -41,28 +42,6 @@ class MCPAccessNotFoundError(MCPError):
 
 
 MCP_ACCESS_PK = "mcp_access_pkey"
-
-
-def _is_mcp_access_duplicate(exc: IntegrityError) -> bool:
-    """Whether the IntegrityError is a duplicate on the mcp_access primary key.
-
-    Matches Postgres SQLSTATE 23505 (unique_violation) where the violated
-    constraint is the table's primary key, distinguishing a duplicate
-    (user_id, mcp_id) pair from any other unique or integrity violation.
-    The constraint name is read from the driver's error: asyncpg exposes it
-    as a direct attribute, psycopg via diag.
-    """
-    original = getattr(exc, "orig", None)
-    if original is None:
-        return False
-    sqlstate = getattr(original, "sqlstate", None) or getattr(original, "pgcode", None)
-    if sqlstate != "23505":
-        return False
-    diag = getattr(original, "diag", None)
-    constraint = getattr(diag, "constraint_name", None) or getattr(
-        original, "constraint_name", None
-    )
-    return constraint == MCP_ACCESS_PK
 
 
 @dataclass(frozen=True)
@@ -117,7 +96,7 @@ async def insert_mcp_access_by_user_id(
     try:
         await session.flush()
     except IntegrityError as e:
-        if _is_mcp_access_duplicate(e):
+        if is_unique_violation(e, MCP_ACCESS_PK):
             raise MCPAccessConflictError(user_id=user_id, mcp_id=mcp_id) from e
         raise
     return UserMCPAccessRecord(user_id=user_id, mcp_id=mcp_id)

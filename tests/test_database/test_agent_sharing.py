@@ -1,10 +1,18 @@
 import uuid
 
 import pytest
-from db_helpers import make_session, params, row
+from db_helpers import (
+    FOREIGN_KEY_VIOLATION,
+    integrity_error,
+    make_session,
+    params,
+    row,
+)
+from sqlalchemy.exc import IntegrityError
 
 from database.agent_ownership import AgentNotFoundOrNotOwnedError
 from database.agent_sharing import (
+    AGENT_SHARING_PK,
     AgentAlreadySharedError,
     AgentNotSharedWithUserError,
     AgentOwnedByUserError,
@@ -146,16 +154,8 @@ class TestInsertShareAgentWithUserId:
         agent = _agent_row(owner_user_id, agent_id)
         user = _user_row(share_with_user_id)
 
-        # Mock IntegrityError to simulate duplicate key
-        from sqlalchemy.exc import IntegrityError
-
         session = make_session(execute=[agent, user])
-
-        # Override flush to raise IntegrityError
-        async def _flush_with_error():
-            raise IntegrityError("mock", "params", " Duplicate entry")
-
-        session.flush = _flush_with_error
+        session.flush.side_effect = integrity_error(constraint=AGENT_SHARING_PK)
 
         with pytest.raises(AgentAlreadySharedError) as exc_info:
             await insert_share_agent_with_user_id(
@@ -167,6 +167,34 @@ class TestInsertShareAgentWithUserId:
 
         assert str(agent_id) in str(exc_info.value)
         assert str(share_with_user_id) in str(exc_info.value)
+        assert isinstance(exc_info.value.__cause__, IntegrityError)
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            integrity_error(
+                FOREIGN_KEY_VIOLATION, constraint="agent_sharing_agent_id_fkey"
+            ),
+            integrity_error(constraint="some_other_uq"),
+        ],
+        ids=["foreign_key_violation", "unique_violation_on_other_constraint"],
+    )
+    async def test_reraises_other_integrity_errors(self, error):
+        owner_user_id = uuid.uuid4()
+        agent_id = uuid.uuid4()
+        share_with_user_id = uuid.uuid4()
+        session = make_session(
+            execute=[_agent_row(owner_user_id, agent_id), _user_row(share_with_user_id)]
+        )
+        session.flush.side_effect = error
+
+        with pytest.raises(IntegrityError):
+            await insert_share_agent_with_user_id(
+                owner_user_id=owner_user_id,
+                agent_id=agent_id,
+                share_with_user_id=share_with_user_id,
+                session=session,
+            )
 
     async def test_filters_on_agent_id_and_owner_user_id(self):
         owner_user_id = uuid.uuid4()

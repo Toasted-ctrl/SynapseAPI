@@ -1,9 +1,15 @@
 import uuid
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from db_helpers import make_session, params, row
+from db_helpers import (
+    CHECK_VIOLATION,
+    UNIQUE_VIOLATION,
+    integrity_error,
+    make_session,
+    params,
+    row,
+)
 from sqlalchemy.exc import IntegrityError
 
 from database.mcp_access import (
@@ -11,82 +17,10 @@ from database.mcp_access import (
     MCPAccessConflictError,
     MCPAccessNotFoundError,
     UserMCPAccessRecord,
-    _is_mcp_access_duplicate,
     delete_mcp_access_by_user_id,
     insert_mcp_access_by_user_id,
     select_mcp_users_access_by_mcp_id,
 )
-
-
-def integrity_error(
-    sqlstate: str | None = None,
-    constraint: str | None = None,
-    pgcode: str | None = None,
-) -> IntegrityError:
-    """IntegrityError carrying a Postgres SQLSTATE and, psycopg-style,
-    optionally the violated constraint's name via orig.diag. asyncpg exposes
-    the constraint name as a direct attribute instead; see the asyncpg-shape
-    tests below."""
-    orig = Exception("integrity violation")
-    if sqlstate is not None:
-        orig.sqlstate = sqlstate
-    if pgcode is not None:
-        orig.pgcode = pgcode
-    if constraint is not None:
-        orig.diag = SimpleNamespace(constraint_name=constraint)
-    return IntegrityError("STATEMENT", {}, orig)
-
-
-UNIQUE_VIOLATION = "23505"
-CHECK_VIOLATION = "23514"
-
-
-class TestIsMcpAccessDuplicate:
-    def test_true_for_primary_key_unique_violation(self):
-        exc = integrity_error(UNIQUE_VIOLATION, constraint=MCP_ACCESS_PK)
-
-        assert _is_mcp_access_duplicate(exc) is True
-
-    def test_true_for_asyncpg_shape_constraint_attribute(self):
-        """asyncpg exposes the constraint name directly on the error, not via diag."""
-        orig = Exception("integrity violation")
-        orig.sqlstate = UNIQUE_VIOLATION
-        orig.constraint_name = MCP_ACCESS_PK
-
-        assert _is_mcp_access_duplicate(IntegrityError("STATEMENT", {}, orig)) is True
-
-    def test_false_for_asyncpg_shape_other_constraint(self):
-        orig = Exception("integrity violation")
-        orig.sqlstate = UNIQUE_VIOLATION
-        orig.constraint_name = "some_other_key"
-
-        assert _is_mcp_access_duplicate(IntegrityError("STATEMENT", {}, orig)) is False
-
-    def test_true_when_pgcode_used_instead_of_sqlstate(self):
-        exc = integrity_error(pgcode=UNIQUE_VIOLATION, constraint=MCP_ACCESS_PK)
-
-        assert _is_mcp_access_duplicate(exc) is True
-
-    def test_false_for_other_sqlstate(self):
-        exc = integrity_error(CHECK_VIOLATION, constraint=MCP_ACCESS_PK)
-
-        assert _is_mcp_access_duplicate(exc) is False
-
-    def test_false_for_unique_violation_on_other_constraint(self):
-        exc = integrity_error(UNIQUE_VIOLATION, constraint="some_other_key")
-
-        assert _is_mcp_access_duplicate(exc) is False
-
-    def test_false_when_no_constraint_reported(self):
-        exc = integrity_error(UNIQUE_VIOLATION)
-
-        assert _is_mcp_access_duplicate(exc) is False
-
-    def test_false_when_no_orig(self):
-        assert _is_mcp_access_duplicate(IntegrityError("STATEMENT", {}, None)) is False
-
-    def test_false_when_no_sqlstate_or_pgcode(self):
-        assert _is_mcp_access_duplicate(integrity_error()) is False
 
 
 @pytest.mark.asyncio

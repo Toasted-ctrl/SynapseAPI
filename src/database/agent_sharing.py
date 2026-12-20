@@ -9,11 +9,14 @@ from core.logging import get_logger
 
 from .agent import AgentConfigurationLimited
 from .agent_ownership import ensure_agent_owned_by_user
+from .integrity import is_unique_violation
 from .schemas.agent_configurations import AgentConfigurationSchema
 from .schemas.agent_sharing import AgentSharingSchema
 from .user import ensure_user_exists
 
 log = get_logger()
+
+AGENT_SHARING_PK = "agent_sharing_pkey"
 
 
 class AgentSharingError(Exception):
@@ -46,7 +49,13 @@ class AgentNotSharedWithUserError(AgentSharingError):
 async def insert_share_agent_with_user_id(
     owner_user_id: UUID, agent_id: UUID, share_with_user_id: UUID, session: AsyncSession
 ) -> UUID:
-    """Shares an Agent with a User. Returns the agent_id on success."""
+    """Shares an Agent with a User. Returns the agent_id on success.
+
+    Raises:
+        AgentAlreadySharedError: If the Agent is already shared with the User.
+        IntegrityError: Any other integrity violation (e.g. a foreign key
+            violation), re-raised unchanged.
+    """
     await ensure_agent_owned_by_user(
         user_id=owner_user_id, agent_id=agent_id, session=session
     )
@@ -63,10 +72,10 @@ async def insert_share_agent_with_user_id(
     try:
         await session.flush()
     except IntegrityError as e:
-        log.debug(
-            f"Agent {agent_id} already shared with {share_with_user_id}: {str(e)}."
-        )
-        raise AgentAlreadySharedError(agent_id, share_with_user_id) from e
+        if is_unique_violation(e, AGENT_SHARING_PK):
+            log.debug(f"Agent {agent_id} already shared with {share_with_user_id}.")
+            raise AgentAlreadySharedError(agent_id, share_with_user_id) from e
+        raise
     return agent_id
 
 
