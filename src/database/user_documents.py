@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
-from database.vector_store import VectorStoreConfig, get_vector_store_settings
+from database.vector_store import VectorStoreConfig, select_vector_store_config_by_scope
 from vs.delete_document import delete_document_from_qdrant_by_user_document_id
 
 from .integrity import is_unique_violation
@@ -108,7 +108,7 @@ async def delete_user_document_by_document_id(
     # TODO: Currently this only supports Qdrant, but we should implement more Vector Stores.
 
     if scope in ["user_vs_files", "user_vs_memories", "user_vs_skills"]:
-        vscf: VectorStoreConfig = await get_vector_store_settings(
+        vscf: VectorStoreConfig = await select_vector_store_config_by_scope(
             scope=scope, session=session
         )
         await delete_document_from_qdrant_by_user_document_id(

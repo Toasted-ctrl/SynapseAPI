@@ -1,8 +1,6 @@
 # Import every model so it registers on Base.metadata.
 # Any import of database.schemas.* (e.g. Base in create_tables) runs this first.
 
-# TODO: Rework every "<SchemaName>T" to be "<SchemaName>Schema".
-
 from .administrators import AdministratorSchema
 from .agent_configurations import AgentConfigurationSchema
 from .agent_sharing import AgentSharingSchema
@@ -24,32 +22,32 @@ from .user_person import PersonSchema, UserSchema
 from .user_sessions import UserSessionSchema
 from .user_skills import UserSkillSchema
 from .user_spend_limit import UserSpendLimitSchema
-from .vector_store import VectorStoreSettingsT
-from .vector_store_collections import VectorStoreCollectionT
+from .vector_store import VectorStoreSchema
+from .vector_store_collections import VectorStoreCollectionSchema
 
 __all__ = [
     "AdministratorSchema",
     "AgentConfigurationSchema",
     "AgentSharingSchema",
     "Base",
-    "ProviderKeySchema",
-    "ProviderModelSchema",
-    "ProviderModelPricingSchema",
-    "ProviderModelSamplingSchema",
-    "ProviderSchema",
     "ClientSchema",
     "CurrencyExchangeRateSchema",
-    "UserDocumentSchema",
     "MCPAccessSchema",
     "MCPServerSchema",
     "MessageRunContentSchema",
     "MessageRunUsageSchema",
     "MessageThreadSchema",
     "PersonSchema",
+    "ProviderKeySchema",
+    "ProviderModelPricingSchema",
+    "ProviderModelSamplingSchema",
+    "ProviderModelSchema",
+    "ProviderSchema",
+    "UserDocumentSchema",
+    "UserSchema",
     "UserSessionSchema",
     "UserSkillSchema",
     "UserSpendLimitSchema",
-    "VectorStoreSettingsT",  # TODO: Requires rework
-    "VectorStoreCollectionT",  # TODO: Requires rework
-    "UserSchema",
+    "VectorStoreCollectionSchema",
+    "VectorStoreSchema",
 ]

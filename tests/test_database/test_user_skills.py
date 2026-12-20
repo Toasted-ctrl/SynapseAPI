@@ -41,7 +41,8 @@ class TestInsertUserSkill:
                 "database.user_skills.insert_user_document", new_callable=AsyncMock
             ) as mock_store_doc,
             patch(
-                "database.user_skills.get_vector_store_settings", new_callable=AsyncMock
+                "database.user_skills.select_vector_store_config_by_scope",
+                new_callable=AsyncMock,
             ) as mock_get_vs_settings,
             patch(
                 "database.user_skills.select_all_provider_configurations",
@@ -68,12 +69,12 @@ class TestInsertUserSkill:
             mock_vs_config.vs_port = 6333
             mock_vs_config.vs_base_url = "http://localhost"
             mock_vs_config.vs_encrypted_api_key = "encrypted_key"
-            mock_vs_config.e_model = "test-model"
-            mock_vs_config.e_provider = "openai"
-            mock_vs_config.e_api_key = "api_key"
-            mock_vs_config.e_dimensions = 1536
+            mock_vs_config.embedding_model = "test-model"
+            mock_vs_config.embedding_provider = "openai"
+            mock_vs_config.embedding_encrypted_api_key = "api_key"
+            mock_vs_config.embedding_dimensions = 1536
             mock_vs_config.scope = "user_vs_skills"
-            mock_vs_config.required_filters = ["user-id", "scope"]
+            mock_vs_config.required_metadata = ["user-id", "scope"]
             mock_get_vs_settings.return_value = mock_vs_config
 
             # Mock provider configuration
@@ -298,7 +299,8 @@ class TestGetUserSkillBySkillId:
                 "database.user_skills.insert_user_document", new_callable=AsyncMock
             ) as mock_store_doc,
             patch(
-                "database.user_skills.get_vector_store_settings", new_callable=AsyncMock
+                "database.user_skills.select_vector_store_config_by_scope",
+                new_callable=AsyncMock,
             ) as mock_get_vs_settings,
             patch(
                 "database.user_skills.select_all_provider_configurations",
@@ -318,8 +320,8 @@ class TestGetUserSkillBySkillId:
             mock_store_doc.return_value = uuid.uuid4()
 
             mock_vs_config = MagicMock()
-            mock_vs_config.required_filters = []
-            mock_vs_config.e_provider = "openai"
+            mock_vs_config.required_metadata = []
+            mock_vs_config.embedding_provider = "openai"
             mock_get_vs_settings.return_value = mock_vs_config
 
             mock_registry = MagicMock()
@@ -366,7 +368,8 @@ class TestGetUserSkillBySkillId:
                 "database.user_skills.insert_user_document", new_callable=AsyncMock
             ) as mock_store_doc,
             patch(
-                "database.user_skills.get_vector_store_settings", new_callable=AsyncMock
+                "database.user_skills.select_vector_store_config_by_scope",
+                new_callable=AsyncMock,
             ) as mock_get_vs_settings,
         ):
             # Setup successful document storage

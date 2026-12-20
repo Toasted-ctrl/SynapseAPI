@@ -2,26 +2,53 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
-from database.schemas.vector_store import VectorStoreSettingsT
-from database.schemas.vector_store_collections import VectorStoreCollectionT
 from vs.get_vs import VectorStore
+
+from .integrity import is_unique_violation
+from .schemas.vector_store import VectorStoreSchema
+from .schemas.vector_store_collections import VectorStoreCollectionSchema
 
 log = get_logger()
 
 
-class VectorStoreAlreadyExistsError(ValueError):
-    """Raised when a VectorStoreSettings record with the same ID already exists."""
+class VectorStoreAlreadyExistsError(Exception):
+    """Raised when a Vector Store with the same ID or vendor and base URL already exists."""
 
-    pass
+    def __init__(self, vendor: str, base_url: str, id: UUID | None):
+        self.vendor = vendor
+        self.base_url = base_url
+        self.id = id
+        super().__init__(
+            f"Vector Store with ID '{self.id}' or vendor '{self.vendor}' and URL "
+            f"'{self.base_url}' already exists"
+        )
 
 
-class VectorStoreCollectionAlreadyExistsError(ValueError):
-    """Raised when a VectorStoreCollection record with the same name already exists."""
+class VectorStoreCollectionAlreadyExistsError(Exception):
+    """Raised when a Vector Store collection with the same ID, name or scope already exists."""
 
-    pass
+    def __init__(self, name: str, scope: str, id: UUID | None):
+        self.name = name
+        self.scope = scope
+        self.id = id
+        super().__init__(
+            f"Vector Store collection with ID '{self.id}', name '{self.name}' or "
+            f"scope '{self.scope}' already exists"
+        )
+
+
+class VectorStoreCollectionNotFoundError(Exception):
+    """Raised when no Vector Store collection is configured for a scope."""
+
+    def __init__(self, scope: str):
+        self.scope = scope
+        super().__init__(
+            f"Vector Store collection with scope '{self.scope}' does not exist"
+        )
 
 
 @dataclass(frozen=True)
@@ -36,7 +63,7 @@ class VectorStoreRecord:
         port: The port number for the Vector Store server (nullable).
     """
 
-    id: UUID | None
+    id: UUID
     encrypted_api_key: str | None
     vendor: str
     base_url: str
@@ -51,84 +78,93 @@ class VectorStoreCollectionRecord:
         id: The UUID identifier of the collection.
         name: The name of the collection (unique).
         vector_store_id: The UUID of the parent Vector Store.
-        e_provider: The embedding provider (e.g., "OpenAI", "Ollama").
-        e_model: The embedding model name.
-        e_dimensions: The embedding dimensions.
-        e_api_key: The encrypted embedding API key.
-        scope: The scope/namespace for this collection.
-        required_filters: List of required filter fields.
+        embedding_provider: The embedding provider (e.g., "OpenAI", "Ollama").
+        embedding_model: The embedding model name.
+        embedding_dimensions: The embedding dimensions.
+        embedding_encrypted_api_key: The encrypted embedding API key.
+        scope: The scope/namespace for this collection (unique).
+        required_metadata: Metadata keys every document in the collection must have.
     """
 
-    id: UUID | None
+    id: UUID
     name: str
     vector_store_id: UUID
-    e_provider: str
-    e_model: str
-    e_dimensions: int
-    e_api_key: str
+    embedding_provider: str
+    embedding_model: str
+    embedding_dimensions: int
+    embedding_encrypted_api_key: str
     scope: str
-    required_filters: list[str]
+    required_metadata: list[str]
 
 
 @dataclass(frozen=True)
 class VectorStoreConfig:
+    """A Vector Store collection joined with its Vector Store, everything needed to
+    build a Vector Store client."""
+
     vs_collection_name: str
-    vs_encrypted_api_key: str
+    vs_encrypted_api_key: str | None
     vs_vendor: VectorStore
     vs_base_url: str
-    vs_port: int
-    e_dimensions: int
-    e_provider: str
-    e_model: str
-    e_api_key: str
+    vs_port: int | None
+    embedding_dimensions: int
+    embedding_provider: str
+    embedding_model: str
+    embedding_encrypted_api_key: str
     scope: str
-    required_filters: list
+    required_metadata: list[str]
 
 
-async def get_vector_store_settings(
+async def select_vector_store_config_by_scope(
     scope: str, session: AsyncSession
 ) -> VectorStoreConfig:
-    """Fetches and returns the Vector Store collection and configuration details,
-    to enable building a Vector Store client."""
+    """Returns the Vector Store collection for the scope together with its Vector
+    Store's connection details, in a single query.
 
-    log.debug(f"Retrieving Vector Store settings for scope '{scope}' ...")
-    col: VectorStoreCollectionT | None = (
+    Raises:
+        VectorStoreCollectionNotFoundError: If no collection is configured for
+            the scope.
+    """
+    log.debug(f"Retrieving Vector Store configuration for scope '{scope}'...")
+    row = (
         await session.execute(
-            select(VectorStoreCollectionT).where(VectorStoreCollectionT.scope == scope)
-        )
-    ).scalar_one_or_none()
-
-    if not col:
-        log.info(f"No Vector Store found with scope '{scope}'.")
-        raise ValueError(f"Vector Store with name '{scope}' does not exist ...")
-
-    vs: VectorStoreSettingsT | None = (
-        await session.execute(
-            select(VectorStoreSettingsT).where(
-                VectorStoreSettingsT.id == col.vector_store_id
+            select(
+                VectorStoreCollectionSchema.name,
+                VectorStoreCollectionSchema.embedding_dimensions,
+                VectorStoreCollectionSchema.embedding_provider,
+                VectorStoreCollectionSchema.embedding_model,
+                VectorStoreCollectionSchema.embedding_encrypted_api_key,
+                VectorStoreCollectionSchema.scope,
+                VectorStoreCollectionSchema.required_metadata,
+                VectorStoreSchema.encrypted_api_key,
+                VectorStoreSchema.vendor,
+                VectorStoreSchema.base_url,
+                VectorStoreSchema.port,
             )
+            .join(
+                VectorStoreSchema,
+                VectorStoreSchema.id == VectorStoreCollectionSchema.vector_store_id,
+            )
+            .where(VectorStoreCollectionSchema.scope == scope)
         )
-    ).scalar_one_or_none()
+    ).one_or_none()
 
-    if not vs:
-        log.error(f"No Vector Store instance found with id '{col.vector_store_id}'.")
-        raise ValueError(
-            f"Vector Store instance with id '{col.vector_store_id}' does not exist."
-        )
+    if row is None:
+        log.info(f"No Vector Store collection found with scope '{scope}'.")
+        raise VectorStoreCollectionNotFoundError(scope=scope)
 
-    log.debug("Returning Vector Store client.")
     return VectorStoreConfig(
-        vs_collection_name=col.name,
-        e_dimensions=col.e_dimensions,
-        e_provider=col.e_provider,
-        e_model=col.e_model,
-        e_api_key=col.e_api_key,
-        vs_encrypted_api_key=vs.encrypted_api_key,
-        scope=col.scope,
-        vs_vendor=VectorStore(vs.vendor),
-        vs_base_url=vs.base_url,
-        vs_port=vs.port,
-        required_filters=col.required_filters,
+        vs_collection_name=row.name,
+        embedding_dimensions=row.embedding_dimensions,
+        embedding_provider=row.embedding_provider,
+        embedding_model=row.embedding_model,
+        embedding_encrypted_api_key=row.embedding_encrypted_api_key,
+        vs_encrypted_api_key=row.encrypted_api_key,
+        scope=row.scope,
+        vs_vendor=VectorStore(row.vendor),
+        vs_base_url=row.base_url,
+        vs_port=row.port,
+        required_metadata=row.required_metadata,
     )
 
 
@@ -140,79 +176,31 @@ async def insert_vector_store_settings_record(
     encrypted_api_key: str | None = None,
     port: int | None = None,
 ) -> VectorStoreRecord:
-    """Inserts a new Vector Store configuration into the database.
+    """Inserts a new Vector Store configuration.
 
-    This function creates a new VectorStoreSettingsT record after checking
-    if a record with the same ID or vendor+base_url already exists. If a duplicate
-    is found, it raises a VectorStoreAlreadyExistsError.
+    The row is only flushed, not committed; the caller owns the transaction.
+    Uniqueness of the ID and of (vendor, base_url) is enforced by the database,
+    so there is no separate existence check. Wrap the call in a savepoint
+    (session.begin_nested()) to keep using the session after a conflict.
 
     Args:
         session: The async SQLAlchemy session to use for database operations.
-        vendor: The vendor/provider name (e.g., "Qdrant", "Weaviate").
+        vendor: The vendor/provider name (e.g., "qdrant").
         base_url: The base URL of the Vector Store server.
         id: The UUID identifier for the Vector Store (optional, auto-generated if None).
         encrypted_api_key: The encrypted API key for the Vector Store (nullable, default: None).
         port: The port number for the Vector Store server (nullable, default: None).
 
     Returns:
-        VectorStoreRecord: A dataclass instance containing the newly created
-            Vector Store's attributes.
+        The newly created Vector Store.
 
     Raises:
-        VectorStoreAlreadyExistsError: If a VectorStoreSettingsT record with the
-            same ID or vendor+base_url combination already exists in the database.
-
-    Example:
-        >>> from database.vector_store import insert_vector_store_settings_record
-        >>> from sqlalchemy.ext.asyncio import AsyncSession
-        >>> import uuid
-        >>>
-        >>> async def create_qdrant_store(session: AsyncSession):
-        ...     vs_record = await insert_vector_store_settings_record(
-        ...         session=session,
-        ...         vendor="Qdrant",
-        ...         base_url="http://localhost:6333",
-        ...         id=uuid.uuid4(),
-        ...         encrypted_api_key="encrypted_key_here",
-        ...         port=6333,
-        ...     )
-        ...     return vs_record
-        >>>
-        >>> async def create_qdrant_store_auto_id(session: AsyncSession):
-        ...     vs_record = await insert_vector_store_settings_record(
-        ...         session=session,
-        ...         vendor="Qdrant",
-        ...         base_url="http://localhost:6333",
-        ...         encrypted_api_key="encrypted_key_here",
-        ...         port=6333,
-        ...     )
-        ...     return vs_record
+        VectorStoreAlreadyExistsError: If a Vector Store with the same ID or
+            vendor and base URL already exists.
+        IntegrityError: Any other integrity violation (e.g. an unsupported
+            vendor), re-raised unchanged.
     """
-    # Check for duplicates: by ID if provided, or by vendor+base_url
-    if id is not None:
-        exists = (
-            await session.execute(
-                select(VectorStoreSettingsT).where(VectorStoreSettingsT.id == id)
-            )
-        ).scalar_one_or_none()
-        if exists:
-            raise VectorStoreAlreadyExistsError(
-                f"Vector Store with ID '{id}' already exists"
-            )
-    # Also check by vendor+base_url to prevent duplicate vector stores
-    exists = (
-        await session.execute(
-            select(VectorStoreSettingsT).where(
-                VectorStoreSettingsT.vendor == vendor,
-                VectorStoreSettingsT.base_url == base_url,
-            )
-        )
-    ).scalar_one_or_none()
-    if exists:
-        raise VectorStoreAlreadyExistsError(
-            f"Vector Store with vendor '{vendor}', URL '{base_url}' already exists"
-        )
-    vs = VectorStoreSettingsT(
+    vs = VectorStoreSchema(
         id=id,
         encrypted_api_key=encrypted_api_key,
         vendor=vendor,
@@ -220,8 +208,14 @@ async def insert_vector_store_settings_record(
         port=port,
     )
     session.add(vs)
-    await session.flush()
-    await session.refresh(vs)
+    try:
+        await session.flush()
+    except IntegrityError as e:
+        if is_unique_violation(e):
+            raise VectorStoreAlreadyExistsError(
+                vendor=vendor, base_url=base_url, id=id
+            ) from e
+        raise
     log.info(f"Added new Vector Store, vendor '{vendor}', URL '{base_url}'.")
     return VectorStoreRecord(
         id=vs.id,
@@ -236,91 +230,72 @@ async def insert_vector_store_collection_record(
     session: AsyncSession,
     name: str,
     vector_store_id: UUID,
-    e_provider: str,
-    e_model: str,
-    e_dimensions: int,
-    e_api_key: str,
+    embedding_provider: str,
+    embedding_model: str,
+    embedding_dimensions: int,
+    embedding_encrypted_api_key: str,
     scope: str,
     id: UUID | None = None,
-    required_filters: list[str] | None = None,
+    required_metadata: list[str] | None = None,
 ) -> VectorStoreCollectionRecord:
-    """Inserts a new Vector Store Collection configuration into the database.
+    """Inserts a new Vector Store collection configuration.
 
-    This function creates a new VectorStoreCollectionT record after checking
-    if a record with the same name already exists (name is unique). If a duplicate
-    is found, it raises a VectorStoreCollectionAlreadyExistsError.
+    The row is only flushed, not committed; the caller owns the transaction.
+    Uniqueness of the ID, name and scope is enforced by the database, so there
+    is no separate existence check. Wrap the call in a savepoint
+    (session.begin_nested()) to keep using the session after a conflict.
 
     Args:
         session: The async SQLAlchemy session to use for database operations.
         name: The unique name of the collection.
         vector_store_id: The UUID of the parent Vector Store.
-        e_provider: The embedding provider (e.g., "OpenAI", "Ollama").
-        e_model: The embedding model name.
-        e_dimensions: The embedding dimensions.
-        e_api_key: The encrypted embedding API key.
-        scope: The scope/namespace for this collection.
+        embedding_provider: The embedding provider (e.g., "OpenAI", "Ollama").
+        embedding_model: The embedding model name.
+        embedding_dimensions: The embedding dimensions.
+        embedding_encrypted_api_key: The encrypted embedding API key.
+        scope: The unique scope/namespace for this collection.
         id: The UUID identifier for the collection (optional, auto-generated if None).
-        required_filters: List of required filter fields (default: empty list).
+        required_metadata: Metadata keys every document in the collection must
+            have (default: empty list).
 
     Returns:
-        VectorStoreCollectionRecord: A dataclass instance containing the newly created
-            Vector Store Collection's attributes.
+        The newly created Vector Store collection.
 
     Raises:
-        VectorStoreCollectionAlreadyExistsError: If a VectorStoreCollectionT record with
-            the same name already exists in the database.
-
-    Example:
-        >>> from database.vector_store import insert_vector_store_collection_record
-        >>> from sqlalchemy.ext.asyncio import AsyncSession
-        >>> import uuid
-        >>>
-        >>> async def create_collection(session: AsyncSession, vector_store_id: UUID):
-        ...     col_record = await insert_vector_store_collection_record(
-        ...         session=session,
-        ...         name="my_collection",
-        ...         vector_store_id=vector_store_id,
-        ...         e_provider="OpenAI",
-        ...         e_model="text-embedding-3-small",
-        ...         e_dimensions=1536,
-        ...         e_api_key="enc_key_here",
-        ...         scope="default",
-        ...     )
-        ...     return col_record
+        VectorStoreCollectionAlreadyExistsError: If a collection with the same ID,
+            name or scope already exists.
+        IntegrityError: Any other integrity violation (e.g. a vector_store_id
+            that does not exist), re-raised unchanged.
     """
-    # Check by name (name is unique in the schema)
-    exists = (
-        await session.execute(
-            select(VectorStoreCollectionT).where(VectorStoreCollectionT.name == name)
-        )
-    ).scalar_one_or_none()
-    if exists:
-        raise VectorStoreCollectionAlreadyExistsError(
-            f"Vector Store Collection with name '{name}' already exists"
-        )
-    col = VectorStoreCollectionT(
+    col = VectorStoreCollectionSchema(
         id=id,
         name=name,
         vector_store_id=vector_store_id,
-        e_provider=e_provider,
-        e_model=e_model,
-        e_dimensions=e_dimensions,
-        e_api_key=e_api_key,
+        embedding_provider=embedding_provider,
+        embedding_model=embedding_model,
+        embedding_dimensions=embedding_dimensions,
+        embedding_encrypted_api_key=embedding_encrypted_api_key,
         scope=scope,
-        required_filters=required_filters or [],
+        required_metadata=required_metadata or [],
     )
     session.add(col)
-    await session.flush()
-    await session.refresh(col)
-    log.info(f"Added new Vector Store Collection '{name}' with scope '{scope}'.")
+    try:
+        await session.flush()
+    except IntegrityError as e:
+        if is_unique_violation(e):
+            raise VectorStoreCollectionAlreadyExistsError(
+                name=name, scope=scope, id=id
+            ) from e
+        raise
+    log.info(f"Added new Vector Store collection '{name}' with scope '{scope}'.")
     return VectorStoreCollectionRecord(
         id=col.id,
         name=col.name,
         vector_store_id=col.vector_store_id,
-        e_provider=col.e_provider,
-        e_model=col.e_model,
-        e_dimensions=col.e_dimensions,
-        e_api_key=col.e_api_key,
+        embedding_provider=col.embedding_provider,
+        embedding_model=col.embedding_model,
+        embedding_dimensions=col.embedding_dimensions,
+        embedding_encrypted_api_key=col.embedding_encrypted_api_key,
         scope=col.scope,
-        required_filters=col.required_filters,
+        required_metadata=col.required_metadata,
     )

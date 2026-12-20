@@ -12,7 +12,7 @@ from database.provider_configurations import (
 from database.session import get_db_session
 from database.user import UserIdentity
 from database.user_documents import UserDocumentConflictError, insert_user_document
-from database.vector_store import VectorStoreConfig, get_vector_store_settings
+from database.vector_store import VectorStoreConfig, select_vector_store_config_by_scope
 from vs.get_vs import get_vector_store
 from vs.save_docs import VectorStoreScope, save_docs
 from vs.search import search_docs_similarity
@@ -61,7 +61,7 @@ async def store_semantic_document(
     except UserDocumentConflictError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
 
-    vscf: VectorStoreConfig = await get_vector_store_settings(
+    vscf: VectorStoreConfig = await select_vector_store_config_by_scope(
         session=session, scope=scope
     )
 
@@ -69,7 +69,7 @@ async def store_semantic_document(
         session=session
     )
 
-    prov: ProviderKeyConfiguration = getattr(p_reg, vscf.e_provider)
+    prov: ProviderKeyConfiguration = getattr(p_reg, vscf.embedding_provider)
 
     vs = await run_in_threadpool(
         get_vector_store,
@@ -78,21 +78,21 @@ async def store_semantic_document(
         vs_port=vscf.vs_port,
         vs_base_url=vscf.vs_base_url,
         vs_encrypted_api_key=vscf.vs_encrypted_api_key,
-        e_model=vscf.e_model,
-        e_base_url=prov.base_url,
-        e_encrypted_api_key=vscf.e_api_key,
-        e_langchain_con=prov.langchain_con,
-        e_dimensions=vscf.e_dimensions,
+        embedding_model=vscf.embedding_model,
+        embedding_base_url=prov.base_url,
+        embedding_encrypted_api_key=vscf.embedding_encrypted_api_key,
+        embedding_langchain_con=prov.langchain_con,
+        embedding_dimensions=vscf.embedding_dimensions,
     )
 
     metadatas = []
     for metadata, udid in zip(payload.metadatas, udids):
         meta_dict = metadata.model_dump()
-        if "scope" in vscf.required_filters:
+        if "scope" in vscf.required_metadata:
             meta_dict["scope"] = scope
-        if "user-id" in vscf.required_filters:
+        if "user-id" in vscf.required_metadata:
             meta_dict["user-id"] = user.user_id
-        if "user-document-id" in vscf.required_filters:
+        if "user-document-id" in vscf.required_metadata:
             meta_dict["user-document-id"] = udid
 
         # NOTE: Changing keys to use dashes, required for Qdrant.
@@ -105,7 +105,7 @@ async def store_semantic_document(
         scope=VectorStoreScope(scope),
         texts=payload.texts,
         metadatas=metadatas,
-        required_metadata=vscf.required_filters,
+        required_metadata=vscf.required_metadata,
     )
 
     return VectorStoreDocumentsRead(added_documents=[did for did in doc_ids])
@@ -123,7 +123,7 @@ async def search_document(
     session: AsyncSession = Depends(get_db_session),
 ):
 
-    vscf: VectorStoreConfig = await get_vector_store_settings(
+    vscf: VectorStoreConfig = await select_vector_store_config_by_scope(
         scope=scope, session=session
     )
 
@@ -131,7 +131,7 @@ async def search_document(
         session=session
     )
 
-    prov: ProviderKeyConfiguration = getattr(p_reg, vscf.e_provider)
+    prov: ProviderKeyConfiguration = getattr(p_reg, vscf.embedding_provider)
 
     vs = await run_in_threadpool(
         get_vector_store,
@@ -140,11 +140,11 @@ async def search_document(
         vs_port=vscf.vs_port,
         vs_base_url=vscf.vs_base_url,
         vs_encrypted_api_key=vscf.vs_encrypted_api_key,
-        e_model=vscf.e_model,
-        e_base_url=prov.base_url,
-        e_encrypted_api_key=vscf.e_api_key,
-        e_langchain_con=prov.langchain_con,
-        e_dimensions=vscf.e_dimensions,
+        embedding_model=vscf.embedding_model,
+        embedding_base_url=prov.base_url,
+        embedding_encrypted_api_key=vscf.embedding_encrypted_api_key,
+        embedding_langchain_con=prov.langchain_con,
+        embedding_dimensions=vscf.embedding_dimensions,
     )
 
     results = await run_in_threadpool(

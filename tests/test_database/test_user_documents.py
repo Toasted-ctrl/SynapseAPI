@@ -148,17 +148,17 @@ class TestDeleteUserDocumentByDocumentId:
             vs_vendor="qdrant",
             vs_base_url="http://qdrant",
             vs_port=6333,
-            e_dimensions=768,
-            e_provider="Ollama",
-            e_model="nomic-embed-text",
-            e_api_key="enc:e",
+            embedding_dimensions=768,
+            embedding_provider="Ollama",
+            embedding_model="nomic-embed-text",
+            embedding_encrypted_api_key="enc:e",
             scope="user_vs_files",
-            required_filters=[],
+            required_metadata=[],
         )
         settings = AsyncMock(return_value=vscf)
         delete = AsyncMock()
         monkeypatch.setattr(
-            "database.user_documents.get_vector_store_settings", settings
+            "database.user_documents.select_vector_store_config_by_scope", settings
         )
         monkeypatch.setattr(
             "database.user_documents.delete_document_from_qdrant_by_user_document_id",

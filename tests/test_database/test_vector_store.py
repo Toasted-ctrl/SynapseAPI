@@ -1,166 +1,226 @@
 import uuid
-from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from db_helpers import (
+    CHECK_VIOLATION,
+    FOREIGN_KEY_VIOLATION,
+    integrity_error,
+    make_session,
+    row,
+)
+from sqlalchemy.exc import IntegrityError
 
-from database.vector_store import VectorStoreConfig, get_vector_store_settings
+from database.schemas.vector_store import VectorStoreSchema
+from database.schemas.vector_store_collections import VectorStoreCollectionSchema
+from database.vector_store import (
+    VectorStoreAlreadyExistsError,
+    VectorStoreCollectionAlreadyExistsError,
+    VectorStoreCollectionNotFoundError,
+    VectorStoreCollectionRecord,
+    VectorStoreConfig,
+    VectorStoreRecord,
+    insert_vector_store_collection_record,
+    insert_vector_store_settings_record,
+    select_vector_store_config_by_scope,
+)
+from vs.get_vs import VectorStore
+
+pytestmark = pytest.mark.asyncio
 
 
-def _mock_session(*rows):
-    """AsyncSession whose successive execute() calls return the given rows via scalar_one_or_none()."""
-    results = []
-    for row in rows:
-        result = MagicMock()
-        result.scalar_one_or_none.return_value = row
-        results.append(result)
-    session = MagicMock()
-    session.execute = AsyncMock(side_effect=results)
-    return session
+def _config_row(**overrides):
+    """A row as returned by the collection + Vector Store join."""
+    values = {
+        "name": "test_collection",
+        "embedding_dimensions": 1536,
+        "embedding_provider": "openai",
+        "embedding_model": "text-embedding-3-small",
+        "embedding_encrypted_api_key": "encrypted_key_123",
+        "scope": "test_scope",
+        "required_metadata": ["filter1", "filter2"],
+        "encrypted_api_key": "encrypted_vs_key",
+        "vendor": "qdrant",
+        "base_url": "http://localhost",
+        "port": 6333,
+    }
+    values.update(overrides)
+    return row(**values)
 
 
-@pytest.mark.asyncio
-class TestGetVectorStoreSettings:
-    """Tests for get_vector_store_settings function."""
+class TestSelectVectorStoreConfigByScope:
+    async def test_returns_config(self):
+        session = make_session(execute=[_config_row()])
 
-    async def test_get_vector_store_settings_success(self):
-        """Test successful retrieval of vector store settings."""
-        vs_id = uuid.uuid4()
+        result = await select_vector_store_config_by_scope("test_scope", session)
 
-        mock_collection = MagicMock()
-        mock_collection.name = "test_collection"
-        mock_collection.vector_store_id = vs_id
-        mock_collection.scope = "test_scope"
-        mock_collection.e_dimensions = 1536
-        mock_collection.e_provider = "openai"
-        mock_collection.e_model = "text-embedding-3-small"
-        mock_collection.e_api_key = "encrypted_key_123"
-        mock_collection.required_filters = ["filter1", "filter2"]
+        assert result == VectorStoreConfig(
+            vs_collection_name="test_collection",
+            vs_encrypted_api_key="encrypted_vs_key",
+            vs_vendor=VectorStore.QDRANT,
+            vs_base_url="http://localhost",
+            vs_port=6333,
+            embedding_dimensions=1536,
+            embedding_provider="openai",
+            embedding_model="text-embedding-3-small",
+            embedding_encrypted_api_key="encrypted_key_123",
+            scope="test_scope",
+            required_metadata=["filter1", "filter2"],
+        )
 
-        mock_vs = MagicMock()
-        mock_vs.id = vs_id
-        mock_vs.vendor = "qdrant"
-        mock_vs.base_url = "http://localhost"
-        mock_vs.port = 6333
+    async def test_raises_when_no_collection_for_scope(self):
+        session = make_session(execute=[None])
 
-        mock_session = _mock_session(mock_collection, mock_vs)
+        with pytest.raises(VectorStoreCollectionNotFoundError) as exc:
+            await select_vector_store_config_by_scope("nonexistent", session)
 
-        result = await get_vector_store_settings("test_scope", mock_session)
+        assert exc.value.scope == "nonexistent"
+        assert str(exc.value) == (
+            "Vector Store collection with scope 'nonexistent' does not exist"
+        )
 
-        assert isinstance(result, VectorStoreConfig)
-        assert result.vs_collection_name == "test_collection"
-        assert result.vs_vendor == "qdrant"
-        assert result.vs_base_url == "http://localhost"
-        assert result.vs_port == 6333
-        assert result.e_dimensions == 1536
-        assert result.e_provider == "openai"
-        assert result.e_model == "text-embedding-3-small"
-        assert result.e_api_key == "encrypted_key_123"
-        assert result.scope == "test_scope"
-        assert result.required_filters == ["filter1", "filter2"]
+    async def test_empty_filters(self):
+        session = make_session(execute=[_config_row(required_metadata=[])])
 
-    async def test_get_vector_store_settings_collection_not_found(self):
-        """Test that ValueError is raised when collection is not found."""
-        mock_session = _mock_session(None)
+        result = await select_vector_store_config_by_scope("test_scope", session)
 
-        with pytest.raises(
-            ValueError, match="Vector Store with name 'nonexistent' does not exist"
-        ):
-            await get_vector_store_settings("nonexistent", mock_session)
+        assert result.required_metadata == []
 
-    async def test_get_vector_store_settings_instance_not_found(self):
-        """Test that ValueError is raised when vector store instance is not found."""
-        vs_id = uuid.uuid4()
+    async def test_null_port_and_api_key(self):
+        session = make_session(execute=[_config_row(port=None, encrypted_api_key=None)])
 
-        mock_collection = MagicMock()
-        mock_collection.vector_store_id = vs_id
-
-        mock_session = _mock_session(mock_collection, None)
-
-        with pytest.raises(
-            ValueError, match=f"Vector Store instance with id '{vs_id}' does not exist"
-        ):
-            await get_vector_store_settings("test_scope", mock_session)
-
-    async def test_get_vector_store_settings_empty_filters(self):
-        """Test retrieval with empty required_filters list."""
-        vs_id = uuid.uuid4()
-
-        mock_collection = MagicMock()
-        mock_collection.name = "test_collection"
-        mock_collection.vector_store_id = vs_id
-        mock_collection.scope = "test_scope"
-        mock_collection.e_dimensions = 768
-        mock_collection.e_provider = "ollama"
-        mock_collection.e_model = "nomic-embed-text"
-        mock_collection.e_api_key = "ollama_key"
-        mock_collection.required_filters = []
-
-        mock_vs = MagicMock()
-        mock_vs.vendor = "qdrant"
-        mock_vs.base_url = "http://localhost"
-        mock_vs.port = 6333
-
-        mock_session = _mock_session(mock_collection, mock_vs)
-
-        result = await get_vector_store_settings("test_scope", mock_session)
-
-        assert result.required_filters == []
-
-    async def test_get_vector_store_settings_with_null_port(self):
-        """Test retrieval when port is None."""
-        vs_id = uuid.uuid4()
-
-        mock_collection = MagicMock()
-        mock_collection.name = "test_collection"
-        mock_collection.vector_store_id = vs_id
-        mock_collection.scope = "test_scope"
-        mock_collection.e_dimensions = 1536
-        mock_collection.e_provider = "openai"
-        mock_collection.e_model = "text-embedding-3-large"
-        mock_collection.e_api_key = "key"
-        mock_collection.required_filters = []
-
-        mock_vs = MagicMock()
-        mock_vs.vendor = "qdrant"
-        mock_vs.base_url = "http://localhost"
-        mock_vs.port = None
-
-        mock_session = _mock_session(mock_collection, mock_vs)
-
-        result = await get_vector_store_settings("test_scope", mock_session)
+        result = await select_vector_store_config_by_scope("test_scope", session)
 
         assert result.vs_port is None
+        assert result.vs_encrypted_api_key is None
 
-    async def test_get_vector_store_settings_queries_correct_models(self):
-        """Test that the function queries the correct database models."""
+    async def test_single_joined_query_filtered_by_scope(self):
+        session = make_session(execute=[_config_row()])
+
+        await select_vector_store_config_by_scope("test_scope", session)
+
+        session.execute.assert_awaited_once()
+        stmt = session.execute.await_args.args[0]
+        sql = str(stmt.compile())
+        assert "JOIN vector_store_settings ON" in sql
+        assert "FROM vector_store_collections" in sql
+        assert list(stmt.compile().params.values()) == ["test_scope"]
+
+
+class TestInsertVectorStoreSettingsRecord:
+    async def test_inserts_without_existence_check(self):
+        session = make_session()
         vs_id = uuid.uuid4()
 
-        mock_collection = MagicMock()
-        mock_collection.name = "test_collection"
-        mock_collection.vector_store_id = vs_id
-        mock_collection.scope = "test_scope"
-        mock_collection.e_dimensions = 1536
-        mock_collection.e_provider = "openai"
-        mock_collection.e_model = "text-embedding-3-small"
-        mock_collection.e_api_key = "key"
-        mock_collection.required_filters = []
-
-        mock_vs = MagicMock()
-        mock_vs.vendor = "qdrant"
-        mock_vs.base_url = "http://localhost"
-        mock_vs.port = 6333
-
-        mock_session = _mock_session(mock_collection, mock_vs)
-
-        from database.schemas.vector_store import VectorStoreSettingsT
-        from database.schemas.vector_store_collections import VectorStoreCollectionT
-
-        await get_vector_store_settings("test_scope", mock_session)
-
-        # Verify query was called with the correct models
-        assert mock_session.execute.await_count == 2
-        calls = mock_session.execute.await_args_list
-        assert (
-            calls[0].args[0].column_descriptions[0]["entity"] is VectorStoreCollectionT
+        result = await insert_vector_store_settings_record(
+            session=session,
+            vendor="qdrant",
+            base_url="http://localhost",
+            id=vs_id,
+            encrypted_api_key="enc",
+            port=6333,
         )
-        assert calls[1].args[0].column_descriptions[0]["entity"] is VectorStoreSettingsT
+
+        assert result == VectorStoreRecord(
+            id=vs_id,
+            encrypted_api_key="enc",
+            vendor="qdrant",
+            base_url="http://localhost",
+            port=6333,
+        )
+        (added,) = session.added
+        assert isinstance(added, VectorStoreSchema)
+        session.execute.assert_not_awaited()
+        session.refresh.assert_not_awaited()
+        session.flush.assert_awaited_once()
+
+    async def test_unique_violation_raises_already_exists(self):
+        session = make_session()
+        session.flush.side_effect = integrity_error()
+
+        with pytest.raises(VectorStoreAlreadyExistsError) as exc:
+            await insert_vector_store_settings_record(
+                session=session, vendor="qdrant", base_url="http://localhost"
+            )
+
+        assert exc.value.vendor == "qdrant"
+        assert exc.value.base_url == "http://localhost"
+        assert isinstance(exc.value.__cause__, IntegrityError)
+
+    async def test_reraises_other_integrity_errors(self):
+        session = make_session()
+        session.flush.side_effect = integrity_error(
+            CHECK_VIOLATION, "check_vector_store_settings_vendor"
+        )
+
+        with pytest.raises(IntegrityError):
+            await insert_vector_store_settings_record(
+                session=session, vendor="weaviate", base_url="http://localhost"
+            )
+
+
+class TestInsertVectorStoreCollectionRecord:
+    async def _insert(self, session, **overrides):
+        kwargs = {
+            "session": session,
+            "name": "col",
+            "vector_store_id": uuid.uuid4(),
+            "embedding_provider": "Mistral",
+            "embedding_model": "mistral-embed",
+            "embedding_dimensions": 1024,
+            "embedding_encrypted_api_key": "enc",
+            "scope": "user_vs_files",
+        }
+        kwargs.update(overrides)
+        return await insert_vector_store_collection_record(**kwargs)
+
+    async def test_inserts_without_existence_check(self):
+        session = make_session()
+        col_id = uuid.uuid4()
+        vs_id = uuid.uuid4()
+
+        result = await self._insert(
+            session, id=col_id, vector_store_id=vs_id, required_metadata=["user-id"]
+        )
+
+        assert result == VectorStoreCollectionRecord(
+            id=col_id,
+            name="col",
+            vector_store_id=vs_id,
+            embedding_provider="Mistral",
+            embedding_model="mistral-embed",
+            embedding_dimensions=1024,
+            embedding_encrypted_api_key="enc",
+            scope="user_vs_files",
+            required_metadata=["user-id"],
+        )
+        (added,) = session.added
+        assert isinstance(added, VectorStoreCollectionSchema)
+        session.execute.assert_not_awaited()
+        session.refresh.assert_not_awaited()
+
+    async def test_required_metadata_default_to_empty_list(self):
+        session = make_session()
+
+        result = await self._insert(session)
+
+        assert result.required_metadata == []
+
+    async def test_unique_violation_raises_already_exists(self):
+        session = make_session()
+        session.flush.side_effect = integrity_error(
+            constraint="uq_vector_store_collections_scope"
+        )
+
+        with pytest.raises(VectorStoreCollectionAlreadyExistsError) as exc:
+            await self._insert(session)
+
+        assert exc.value.name == "col"
+        assert exc.value.scope == "user_vs_files"
+        assert isinstance(exc.value.__cause__, IntegrityError)
+
+    async def test_reraises_unknown_vector_store(self):
+        session = make_session()
+        session.flush.side_effect = integrity_error(FOREIGN_KEY_VIOLATION)
+
+        with pytest.raises(IntegrityError):
+            await self._insert(session)

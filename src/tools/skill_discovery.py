@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.logging import get_logger
 from database.provider_configurations import ProviderKeyRegistry
 from database.user_skills import SkillDescription, get_user_skill_by_skill_id
-from database.vector_store import VectorStoreConfig, get_vector_store_settings
+from database.vector_store import VectorStoreConfig, select_vector_store_config_by_scope
 from vs.get_vs import get_vector_store
 from vs.search import search_docs_similarity
 
@@ -31,23 +31,23 @@ async def get_user_skill_discovery_tool(
 ) -> StructuredTool:
     """Skill discovery search tool. Will return the most relevent skills set by the User."""
     log.debug(f"Creating User Skill Discovery tool for user '{user_id}'.")
-    vscf: VectorStoreConfig = await get_vector_store_settings(
+    vscf: VectorStoreConfig = await select_vector_store_config_by_scope(
         scope=scope, session=session
     )
 
     async def discover_skills(query: str, limit: int = 5) -> str:
-        em = getattr(pr, vscf.e_provider)
+        em = getattr(pr, vscf.embedding_provider)
         vs = get_vector_store(
             vs_collection_name=vscf.vs_collection_name,
             vs_vendor=vscf.vs_vendor,
             vs_port=vscf.vs_port,
             vs_base_url=vscf.vs_base_url,
             vs_encrypted_api_key=vscf.vs_encrypted_api_key,
-            e_model=vscf.e_model,
-            e_base_url=em.base_url,
-            e_langchain_con=em.langchain_con,
-            e_encrypted_api_key=vscf.e_api_key,
-            e_dimensions=vscf.e_dimensions,
+            embedding_model=vscf.embedding_model,
+            embedding_base_url=em.base_url,
+            embedding_langchain_con=em.langchain_con,
+            embedding_encrypted_api_key=vscf.embedding_encrypted_api_key,
+            embedding_dimensions=vscf.embedding_dimensions,
         )
         filter = {"user-id": str(user_id)}
         vsr = search_docs_similarity(vector_store=vs, query=query, filter=filter)

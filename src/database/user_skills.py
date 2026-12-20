@@ -14,7 +14,7 @@ from database.provider_configurations import (
     select_all_provider_configurations,
 )
 from database.user_documents import insert_user_document
-from database.vector_store import VectorStoreConfig, get_vector_store_settings
+from database.vector_store import VectorStoreConfig, select_vector_store_config_by_scope
 from security.encryption import decrypt, encrypt
 from vs.delete_document import delete_document_from_qdrant_by_user_document_id
 from vs.get_vs import get_vector_store
@@ -201,7 +201,7 @@ async def insert_user_skill(
     # Step 4: Store description in Vector Store
     # Note: We store the ORIGINAL (unencrypted) description for search purposes
     try:
-        vscf: VectorStoreConfig = await get_vector_store_settings(
+        vscf: VectorStoreConfig = await select_vector_store_config_by_scope(
             session=session, scope=scope
         )
 
@@ -209,7 +209,7 @@ async def insert_user_skill(
             session=session
         )
 
-        prov: ProviderKeyConfiguration = getattr(p_reg, vscf.e_provider)
+        prov: ProviderKeyConfiguration = getattr(p_reg, vscf.embedding_provider)
 
         vs = await run_in_threadpool(
             get_vector_store,
@@ -218,11 +218,11 @@ async def insert_user_skill(
             vs_port=vscf.vs_port,
             vs_base_url=vscf.vs_base_url,
             vs_encrypted_api_key=vscf.vs_encrypted_api_key,
-            e_model=vscf.e_model,
-            e_base_url=prov.base_url,
-            e_encrypted_api_key=vscf.e_api_key,
-            e_langchain_con=prov.langchain_con,
-            e_dimensions=vscf.e_dimensions,
+            embedding_model=vscf.embedding_model,
+            embedding_base_url=prov.base_url,
+            embedding_encrypted_api_key=vscf.embedding_encrypted_api_key,
+            embedding_langchain_con=prov.langchain_con,
+            embedding_dimensions=vscf.embedding_dimensions,
         )
 
         metadata = {
@@ -238,7 +238,7 @@ async def insert_user_skill(
             scope=VectorStoreScope.USER_SKILLS,
             texts=[description],
             metadatas=[metadata],
-            required_metadata=vscf.required_filters,
+            required_metadata=vscf.required_metadata,
         )
 
         log.debug(
@@ -362,7 +362,7 @@ async def update_user_skill_by_skill_id(
     # If description was changed, update Vector Store
     if description_changed and description is not None:
         try:
-            vscf: VectorStoreConfig = await get_vector_store_settings(
+            vscf: VectorStoreConfig = await select_vector_store_config_by_scope(
                 session=session, scope=scope
             )
 
@@ -380,7 +380,7 @@ async def update_user_skill_by_skill_id(
             p_reg: ProviderKeyRegistry = await select_all_provider_configurations(
                 session=session
             )
-            prov: ProviderKeyConfiguration = getattr(p_reg, vscf.e_provider)
+            prov: ProviderKeyConfiguration = getattr(p_reg, vscf.embedding_provider)
 
             # Save new description to Vector Store
             vs = await run_in_threadpool(
@@ -390,11 +390,11 @@ async def update_user_skill_by_skill_id(
                 vs_port=vscf.vs_port,
                 vs_base_url=vscf.vs_base_url,
                 vs_encrypted_api_key=vscf.vs_encrypted_api_key,
-                e_model=vscf.e_model,
-                e_base_url=prov.base_url,
-                e_encrypted_api_key=vscf.e_api_key,
-                e_langchain_con=prov.langchain_con,
-                e_dimensions=vscf.e_dimensions,
+                embedding_model=vscf.embedding_model,
+                embedding_base_url=prov.base_url,
+                embedding_encrypted_api_key=vscf.embedding_encrypted_api_key,
+                embedding_langchain_con=prov.langchain_con,
+                embedding_dimensions=vscf.embedding_dimensions,
             )
 
             metadata = {
@@ -410,7 +410,7 @@ async def update_user_skill_by_skill_id(
                 scope=VectorStoreScope.USER_SKILLS,
                 texts=[description],
                 metadatas=[metadata],
-                required_metadata=vscf.required_filters,
+                required_metadata=vscf.required_metadata,
             )
 
             log.debug(
