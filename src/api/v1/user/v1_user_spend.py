@@ -30,13 +30,15 @@ async def get_my_spend(
     user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),
 ) -> UserSpendRead:
-    limit = await select_user_spend_limit_by_user_id(session=session, user_id=user.id)
+    limit = await select_user_spend_limit_by_user_id(
+        session=session, user_id=user.user_id
+    )
     from_date, to_date = resolve_period(period)
     usage = await select_user_spend_within_period(
-        session=session, user_id=user.id, from_date=from_date, to_date=to_date
+        session=session, user_id=user.user_id, from_date=from_date, to_date=to_date
     )
     return UserSpendRead(
-        user_id=user.id,
+        user_id=user.user_id,
         limit=UserSpendLimitRead(
             spend_limit_usd=limit.spend_limit_usd, has_limit=limit.has_limit
         ),

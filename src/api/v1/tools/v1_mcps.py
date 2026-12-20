@@ -26,5 +26,7 @@ async def get_tools_mcp(
     session: AsyncSession = Depends(get_db_session),
     user: UserIdentity = Depends(authenticate_user),
 ) -> McpsRead:
-    mcps = await select_active_mcp_servers_by_user_id(user_id=user.id, session=session)
+    mcps = await select_active_mcp_servers_by_user_id(
+        user_id=user.user_id, session=session
+    )
     return McpsRead(mcps=[asdict(mcp) for mcp in mcps])

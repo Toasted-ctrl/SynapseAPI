@@ -10,6 +10,7 @@ from api.v1.admin.user_spend import v1_read_aggregate_spend_summary as aggregate
 from api.v1.admin.user_spend import v1_read_user_spend_summary as per_user
 from api.v1.admin.user_spend.models import SpendLimitRead
 from api.v1.helpers import SpendPeriod, resolve_period
+from database.user import UserNotFoundError
 from database.user_usage import ModelUsageSummary, UserSpendLimit
 
 USER_ID = uuid.uuid4()
@@ -70,7 +71,7 @@ class TestAdminGetUserSpendSummary:
     @pytest.fixture
     def user_exists(self, monkeypatch):
         mock = AsyncMock(return_value=object())
-        monkeypatch.setattr(per_user, "get_user_by_user_id", mock)
+        monkeypatch.setattr(per_user, "select_user_person_record_by_user_id", mock)
         return mock
 
     @pytest.fixture
@@ -114,7 +115,9 @@ class TestAdminGetUserSpendSummary:
         self, session, monkeypatch, select_limit, select_spend
     ):
         monkeypatch.setattr(
-            per_user, "get_user_by_user_id", AsyncMock(return_value=None)
+            per_user,
+            "select_user_person_record_by_user_id",
+            AsyncMock(side_effect=UserNotFoundError(user_id=USER_ID)),
         )
 
         with pytest.raises(HTTPException) as exc:

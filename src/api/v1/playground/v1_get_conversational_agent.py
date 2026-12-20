@@ -36,7 +36,7 @@ async def get_conversational_agent(
 ) -> AgentConfigurationRead:
     try:
         return await get_agent_configuration(
-            session=session, user_id=user.id, agent_id=agent_id
+            session=session, user_id=user.user_id, agent_id=agent_id
         )
     except AgentNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))

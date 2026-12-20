@@ -29,11 +29,11 @@ def _agent_row(owner_user_id: uuid.UUID, agent_id: uuid.UUID = None):
 
 
 def _user_row(user_id: uuid.UUID = None):
-    """Helper to create a UsersT row."""
+    """Helper to create a UserSchema row."""
     return row(
         id=user_id or uuid.uuid4(),
         person_id=uuid.uuid4(),
-        api_key_id=uuid.uuid4(),
+        client_id=uuid.uuid4(),
     )
 
 

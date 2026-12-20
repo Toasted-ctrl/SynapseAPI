@@ -38,8 +38,8 @@ from database.providers import (
     insert_provider_record,
 )
 from database.schemas.clients import ClientSchema
-from database.schemas.persons_users import PersonsT, UsersT
 from database.schemas.provider_models import ProviderModelSchema
+from database.schemas.user_person import PersonSchema, UserSchema
 from database.session import get_db_session_ctx
 from database.vector_store import (
     VectorStoreAlreadyExistsError,
@@ -299,7 +299,7 @@ async def create_preconfigured_user_clients() -> None:
 
             # A Person may own multiple Clients, so Person and User existence are checked separately.
             p_exists = await session.scalar(
-                select(PersonsT.id).where(PersonsT.id == person_id)
+                select(PersonSchema.id).where(PersonSchema.id == person_id)
             )
 
             if p_exists:
@@ -308,7 +308,7 @@ async def create_preconfigured_user_clients() -> None:
                 )
 
             else:
-                np = PersonsT(
+                np = PersonSchema(
                     id=person_id,
                     encrypted_email=encrypt(client.get("owner_email")),
                     encrypted_first_name=encrypt(client.get("first_name")),
@@ -323,9 +323,9 @@ async def create_preconfigured_user_clients() -> None:
                 log.info(f"Created new Person '{person_id}' ...")
 
             u_exists = await session.scalar(
-                select(UsersT.id).where(
-                    UsersT.person_id == person_id,
-                    UsersT.api_key_id == client_id,
+                select(UserSchema.id).where(
+                    UserSchema.person_id == person_id,
+                    UserSchema.client_id == client_id,
                 )
             )
 
@@ -335,9 +335,9 @@ async def create_preconfigured_user_clients() -> None:
                 )
 
             else:
-                nu = UsersT(
+                nu = UserSchema(
                     person_id=person_id,
-                    api_key_id=client_id,
+                    client_id=client_id,
                     external_id=None,
                     login_provider=None,
                 )

@@ -16,20 +16,21 @@ def fake_decrypt(content: str) -> str:
 
 def make_session(execute=(), scalar=(), scalars=()):
     """Mock AsyncSession. Each argument is the ordered list of values returned by
-    successive execute().scalar_one_or_none() / scalar_one() / one_or_none(), scalar(), and
-    scalars().all() calls. scalar_one() raises NoResultFound for a None row."""
+    successive execute().scalar_one_or_none() / scalar_one() / one_or_none() / one(), scalar(), and
+    scalars().all() calls. scalar_one() and one() raise NoResultFound for a None row."""
     session = MagicMock()
     session.added = []
 
     def _execute_result(row):
         result = MagicMock()
         result.scalar_one_or_none.return_value = row
-        result.one.return_value = row
         result.one_or_none.return_value = row
         if row is None:
             result.scalar_one.side_effect = NoResultFound()
+            result.one.side_effect = NoResultFound()
         else:
             result.scalar_one.return_value = row
+            result.one.return_value = row
         result.all.return_value = row
         result.scalars.return_value = result
         return result

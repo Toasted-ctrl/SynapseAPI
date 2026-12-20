@@ -92,9 +92,9 @@ async def decision(
     session: AsyncSession = Depends(get_db_session),
 ) -> DecisionRead:
     try:
-        await resolve_user_spend(session=session, user_id=user.id)
+        await resolve_user_spend(session=session, user_id=user.user_id)
         agent = await get_decision_agent_configuration(
-            session=session, user_id=user.id, agent_id=payload.agent_id
+            session=session, user_id=user.user_id, agent_id=payload.agent_id
         )
     except AgentNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
@@ -116,7 +116,7 @@ async def decision(
     )
 
     thread_id: UUID = await resolve_thread_id(
-        session=session, user_id=user.id, thread_id=None
+        session=session, user_id=user.user_id, thread_id=None
     )
 
     # Melious is currently the only supported provider with System One models.
@@ -134,7 +134,7 @@ async def decision(
             state=state,
             questions=agent.questions,
             model_uuid=model_uuid,
-            user_id=user.id,
+            user_id=user.user_id,
             thread_id=thread_id,
             session=session,
         )

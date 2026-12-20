@@ -51,7 +51,7 @@ def build(request, user=None, func=endpoint):
 class TestCacheKeyBuilder:
     def test_key_format(self):
         """Test that the key contains prefix, function, hashed api key, hashed user, path and query."""
-        user = SimpleNamespace(id=42)
+        user = SimpleNamespace(user_id=42)
         key = build(
             make_request(query=b"provider_name=ollama", api_key="secret"), user=user
         )
@@ -100,8 +100,8 @@ class TestCacheKeyBuilder:
     def test_different_users_give_different_keys(self):
         """Test that the user id is part of the key."""
         request = make_request()
-        assert build(request, user=SimpleNamespace(id=1)) != build(
-            request, user=SimpleNamespace(id=2)
+        assert build(request, user=SimpleNamespace(user_id=1)) != build(
+            request, user=SimpleNamespace(user_id=2)
         )
 
     def test_anonymous_user(self):
@@ -122,7 +122,7 @@ class TestCacheKeyBuilder:
         """Test that the api key and user id are not stored in plain text."""
         key = build(
             make_request(api_key="super-secret-api-key"),
-            user=SimpleNamespace(id="user-uuid-1234"),
+            user=SimpleNamespace(user_id="user-uuid-1234"),
         )
         assert "super-secret-api-key" not in key
         assert "user-uuid-1234" not in key

@@ -73,17 +73,25 @@ def verify_google_token(token: str) -> VerifiedGoogleUser:
             token, requests.Request(), audience=config.GOOGLE_CLIENT_ID
         )
         log.debug("Verified Google ID token...")
-        return VerifiedGoogleUser(
-            iss=user_info.get("iss"),
-            sub=user_info.get("sub"),
-            email=user_info.get("email"),
-            email_verified=user_info.get("email_verified"),
-            first_name=user_info.get("given_name"),
-            last_name=user_info.get("family_name"),
-        )
-
     except ValueError:
         log.warning(f"Invalid Google ID token: '{token[:20]}'...")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Google ID token"
         )
+
+    # Users are matched by email, so only accept addresses Google has verified.
+    if user_info.get("email_verified") is not True:
+        log.warning("Rejected Google ID token with an unverified email address...")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Google account email address is not verified",
+        )
+
+    return VerifiedGoogleUser(
+        iss=user_info.get("iss"),
+        sub=user_info.get("sub"),
+        email=user_info.get("email"),
+        email_verified=user_info.get("email_verified"),
+        first_name=user_info.get("given_name"),
+        last_name=user_info.get("family_name"),
+    )

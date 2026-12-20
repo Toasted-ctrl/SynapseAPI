@@ -9,7 +9,7 @@ from database.user import (
     UserIdentity,
     UserNotFoundError,
     select_user_identity_from_client_id,
-    select_user_identity_from_user_id,
+    select_user_person_record_by_user_id,
 )
 from database.user_sessions import (
     InvalidSessionIdError,
@@ -44,14 +44,14 @@ async def authenticate_user(
                     status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)
                 )
             try:
-                user = await select_user_identity_from_user_id(
+                user = await select_user_person_record_by_user_id(
                     session=session, user_id=user_session.user_id
                 )
             except UserNotFoundError as e:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)
                 )
-            log.debug(f"Returning User with ID {user.id}.")
+            log.debug(f"Returning User with ID {user.user_id}.")
             return user
         case ClientType.USER_CLI | ClientType.SERVICE_ACCOUNT:
             try:
@@ -62,7 +62,7 @@ async def authenticate_user(
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)
                 )
-            log.debug(f"Returning User with ID {user.id}.")
+            log.debug(f"Returning User with ID {user.user_id}.")
             return user
         case _:
             log.error(f"Invalid client_type: {client.client_type}")

@@ -46,7 +46,7 @@ async def create_skill(
     try:
         skill_id = await post_user_skill(
             session=session,
-            user_id=user.id,
+            user_id=user.user_id,
             name=payload.name,
             description=payload.description,
             skill_text=payload.skill_text,
@@ -86,7 +86,7 @@ async def get_skill(
     try:
         if scope == "user_vs_skills":
             skill: SkillDescription = await get_user_skill_by_skill_id(
-                session=session, user_id=user.id, skill_id=uuid.UUID(skill_id)
+                session=session, user_id=user.user_id, skill_id=uuid.UUID(skill_id)
             )
         else:
             raise HTTPException(
@@ -128,7 +128,7 @@ async def put_skill(
         if scope == "user_vs_skills":
             skill: SkillDescription = await update_user_skill_by_skill_id(
                 session=session,
-                user_id=user.id,
+                user_id=user.user_id,
                 skill_id=payload.skill_id,
                 name=payload.name,
                 instructions=payload.skill_text,

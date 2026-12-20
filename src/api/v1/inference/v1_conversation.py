@@ -199,9 +199,9 @@ async def conversation(
     session: AsyncSession = Depends(get_db_session),
 ) -> ConversationRead:
     try:
-        await resolve_user_spend(session=session, user_id=user.id)
+        await resolve_user_spend(session=session, user_id=user.user_id)
         settings: ConversationSettings = await _resolve_settings(
-            payload=payload, session=session, user_id=user.id
+            payload=payload, session=session, user_id=user.user_id
         )
 
         registry: ProviderKeyRegistry = await select_all_provider_configurations(
@@ -215,7 +215,7 @@ async def conversation(
         )
 
         thread_id: UUID = await resolve_thread_id(
-            session=session, user_id=user.id, thread_id=payload.thread_id
+            session=session, user_id=user.user_id, thread_id=payload.thread_id
         )
 
         model_uuid: UUID = await select_provider_model_uuid_by_model_id(
@@ -231,7 +231,7 @@ async def conversation(
             user_vs_files=settings.tools.user_vs_files,
             user_vs_memories=settings.tools.user_vs_memories,
             user_vs_skills=settings.tools.user_vs_skills,
-            user_id=user.id,
+            user_id=user.user_id,
             pr=registry,
         )
 
@@ -252,7 +252,7 @@ async def conversation(
                 agent=agent,
                 agent_input=agent_input,
                 thread_id=thread_id,
-                user_id=user.id,
+                user_id=user.user_id,
                 session=session,
                 model_uuid=model_uuid,
             )
@@ -291,9 +291,9 @@ async def conversation_stream(
     session: AsyncSession = Depends(get_db_session),
 ) -> StreamingResponse:
     try:
-        await resolve_user_spend(session=session, user_id=user.id)
+        await resolve_user_spend(session=session, user_id=user.user_id)
         settings: ConversationSettings = await _resolve_settings(
-            payload=payload, session=session, user_id=user.id
+            payload=payload, session=session, user_id=user.user_id
         )
 
         registry: ProviderKeyRegistry = await select_all_provider_configurations(
@@ -307,7 +307,7 @@ async def conversation_stream(
         )
 
         thread_id: UUID = await resolve_thread_id(
-            session=session, user_id=user.id, thread_id=payload.thread_id
+            session=session, user_id=user.user_id, thread_id=payload.thread_id
         )
 
         model_uuid: UUID = await select_provider_model_uuid_by_model_id(
@@ -323,7 +323,7 @@ async def conversation_stream(
             user_vs_files=settings.tools.user_vs_files,
             user_vs_memories=settings.tools.user_vs_memories,
             user_vs_skills=settings.tools.user_vs_skills,
-            user_id=user.id,
+            user_id=user.user_id,
             pr=registry,
         )
 
@@ -356,7 +356,7 @@ async def conversation_stream(
                         agent=streaming_agent,
                         agent_input=agent_input,
                         thread_id=thread_id,
-                        user_id=user.id,
+                        user_id=user.user_id,
                         model_uuid=model_uuid,
                     ):
                         yield f"data: {json.dumps(_serialize_event(event=event))}\n\n"

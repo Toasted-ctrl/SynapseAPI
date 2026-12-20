@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.admin import authorize_admin
 from database.session import get_db_session
-from database.user import get_user_by_user_id
+from database.user import UserNotFoundError, select_user_person_record_by_user_id
 from database.user_usage import select_total_spend, select_user_spend_limit_by_user_id
 
 from ...helpers import SpendPeriod, resolve_period
@@ -31,11 +31,10 @@ async def admin_get_user_spend_summary(
     period: SpendPeriod = SpendPeriod.CURRENT_MONTH,
     session: AsyncSession = Depends(get_db_session),
 ) -> UserSpendSummaryRead:
-    if await get_user_by_user_id(session=session, user_id=user_id) is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"User with User ID '{user_id}' does not exist",
-        )
+    try:
+        await select_user_person_record_by_user_id(session=session, user_id=user_id)
+    except UserNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
     limit = await select_user_spend_limit_by_user_id(session=session, user_id=user_id)
     from_date, to_date = resolve_period(period)
     usage = await select_total_spend(

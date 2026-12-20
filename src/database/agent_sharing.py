@@ -11,7 +11,7 @@ from .agent import AgentConfigurationLimited
 from .agent_ownership import AgentNotFoundOrNotOwnedError, ensure_agent_owned_by_user
 from .schemas.agent_configurations import AgentConfigurationSchema
 from .schemas.agent_sharing import AgentSharingSchema
-from .schemas.persons_users import UsersT
+from .schemas.user_person import UserSchema
 
 
 class AgentAlreadySharedError(ValueError):
@@ -55,7 +55,9 @@ async def insert_share_agent_with_user_id(
         raise AgentOwnedByUserError("Agents cannot be shared with their owner.")
 
     user_exists = (
-        await session.execute(select(UsersT).where(UsersT.id == share_with_user_id))
+        await session.execute(
+            select(UserSchema).where(UserSchema.id == share_with_user_id)
+        )
     ).scalar_one_or_none()
     if not user_exists:
         raise UserNotFoundError(f"User {share_with_user_id} does not exist.")

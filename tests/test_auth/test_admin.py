@@ -20,7 +20,9 @@ def admin_record(user_id: uuid.UUID, is_super_admin: bool = False):
 @pytest.fixture
 def verified_user():
     """Create a sample UserIdentity."""
-    return UserIdentity(id=uuid.uuid4())
+    return UserIdentity(
+        user_id=uuid.uuid4(), person_id=uuid.uuid4(), client_id=uuid.uuid4()
+    )
 
 
 @pytest.fixture
@@ -46,21 +48,21 @@ class TestAuthorizeAdmin:
         self, verified_user, mock_session, mock_select_user_admin_record_by_user_id
     ):
         """Test that the UserAdminRecord is returned when the user is an admin."""
-        record = admin_record(verified_user.id)
+        record = admin_record(verified_user.user_id)
         mock_select_user_admin_record_by_user_id.return_value = record
 
         result = await authorize_admin(user=verified_user, session=mock_session)
 
         assert result is record
         mock_select_user_admin_record_by_user_id.assert_awaited_once_with(
-            user_id=verified_user.id, session=mock_session
+            user_id=verified_user.user_id, session=mock_session
         )
 
     async def test_accepts_non_super_admin(
         self, verified_user, mock_session, mock_select_user_admin_record_by_user_id
     ):
         """Test that a basic admin (is_super_admin=False) passes verification."""
-        record = admin_record(verified_user.id, is_super_admin=False)
+        record = admin_record(verified_user.user_id, is_super_admin=False)
         mock_select_user_admin_record_by_user_id.return_value = record
 
         result = await authorize_admin(user=verified_user, session=mock_session)
@@ -71,7 +73,7 @@ class TestAuthorizeAdmin:
         self, verified_user, mock_session, mock_select_user_admin_record_by_user_id
     ):
         """Test that HTTPException 403 is raised when the user is not an admin."""
-        error_message = f"User {verified_user.id} is not an Administrator"
+        error_message = f"User {verified_user.user_id} is not an Administrator"
         mock_select_user_admin_record_by_user_id.side_effect = NoAdminError(
             error_message
         )
@@ -82,7 +84,7 @@ class TestAuthorizeAdmin:
         assert exc_info.value.status_code == status.HTTP_403_FORBIDDEN
         assert str(exc_info.value.detail) == error_message
         mock_select_user_admin_record_by_user_id.assert_awaited_once_with(
-            user_id=verified_user.id, session=mock_session
+            user_id=verified_user.user_id, session=mock_session
         )
 
 
@@ -93,14 +95,14 @@ class TestAuthorizeSuperAdmin:
         self, verified_user, mock_session, mock_select_user_admin_record_by_user_id
     ):
         """Test that the UserAdminRecord is returned for a super admin."""
-        record = admin_record(verified_user.id, is_super_admin=True)
+        record = admin_record(verified_user.user_id, is_super_admin=True)
         mock_select_user_admin_record_by_user_id.return_value = record
 
         result = await authorize_super_admin(user=verified_user, session=mock_session)
 
         assert result is record
         mock_select_user_admin_record_by_user_id.assert_awaited_once_with(
-            user_id=verified_user.id, session=mock_session
+            user_id=verified_user.user_id, session=mock_session
         )
 
     async def test_raises_403_for_basic_admin(
@@ -108,14 +110,14 @@ class TestAuthorizeSuperAdmin:
     ):
         """Test that HTTPException 403 is raised for a basic (non-super) admin."""
         mock_select_user_admin_record_by_user_id.return_value = admin_record(
-            verified_user.id, is_super_admin=False
+            verified_user.user_id, is_super_admin=False
         )
 
         with pytest.raises(HTTPException) as exc_info:
             await authorize_super_admin(user=verified_user, session=mock_session)
 
         assert exc_info.value.status_code == status.HTTP_403_FORBIDDEN
-        assert f"User {verified_user.id} is not a Super Admin." in str(
+        assert f"User {verified_user.user_id} is not a Super Admin." in str(
             exc_info.value.detail
         )
 
@@ -123,7 +125,7 @@ class TestAuthorizeSuperAdmin:
         self, verified_user, mock_session, mock_select_user_admin_record_by_user_id
     ):
         """Test that HTTPException 403 is raised when the user is not an admin at all."""
-        error_message = f"User {verified_user.id} is not an Administrator"
+        error_message = f"User {verified_user.user_id} is not an Administrator"
         mock_select_user_admin_record_by_user_id.side_effect = NoAdminError(
             error_message
         )
@@ -134,5 +136,5 @@ class TestAuthorizeSuperAdmin:
         assert exc_info.value.status_code == status.HTTP_403_FORBIDDEN
         assert str(exc_info.value.detail) == error_message
         mock_select_user_admin_record_by_user_id.assert_awaited_once_with(
-            user_id=verified_user.id, session=mock_session
+            user_id=verified_user.user_id, session=mock_session
         )

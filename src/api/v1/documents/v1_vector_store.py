@@ -52,7 +52,7 @@ async def store_semantic_document(
         udids.append(
             await store_user_document(
                 session=session,
-                user_id=user.id,
+                user_id=user.user_id,
                 name=metadata.document_name,
                 scope=scope,
             )
@@ -88,7 +88,7 @@ async def store_semantic_document(
         if "scope" in vscf.required_filters:
             meta_dict["scope"] = scope
         if "user-id" in vscf.required_filters:
-            meta_dict["user-id"] = user.id
+            meta_dict["user-id"] = user.user_id
         if "user-document-id" in vscf.required_filters:
             meta_dict["user-document-id"] = udid
 
@@ -148,7 +148,7 @@ async def search_document(
         search_docs_similarity,
         vector_store=vs,
         query=payload.query,
-        filter={"user-id": user.id},
+        filter={"user-id": user.user_id},
     )
 
     return {"query_results": results}

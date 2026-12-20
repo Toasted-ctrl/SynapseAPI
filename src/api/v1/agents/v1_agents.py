@@ -41,15 +41,15 @@ async def get_agents(
         )
     try:
         agents = await list_agents_owned_by_user(
-            session=session, user_id=user.id, agent_type=agent_type
+            session=session, user_id=user.user_id, agent_type=agent_type
         )
         if access_type == "All":
             agents += await select_agents_shared_with_user(
-                session=session, user_id=user.id, agent_type=agent_type
+                session=session, user_id=user.user_id, agent_type=agent_type
             )
         return AgentListRead(agents=agents)
     except Exception as e:
-        log.exception(f"Error retrieving agents for user {user.id}: {e}")
+        log.exception(f"Error retrieving agents for user {user.user_id}: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unexpected error occurred while retrieving agents.",
