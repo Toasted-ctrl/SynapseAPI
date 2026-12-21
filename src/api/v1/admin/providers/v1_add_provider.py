@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.admin import authorize_admin
-from database.provider_records import ProviderExistsError, insert_provider_record
+from database.provider_records import ProviderConflictError, insert_provider_record
 from database.session import get_db_session
 
 from .models import ProviderCreate, ProviderRead
@@ -51,6 +51,6 @@ async def admin_add_provider(
             mac_address=provider.mac_address,
             host=provider.host,
         )
-    except ProviderExistsError as e:
+    except ProviderConflictError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
     return ProviderRead(**asdict(created))

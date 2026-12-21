@@ -11,7 +11,7 @@ from database.client import ClientType
 from database.model_sampling import ModelSamplingRecordConflictError
 from database.provider_model_pricing import ModelPricingConflictError
 from database.provider_models import ProviderModelExistsError
-from database.provider_records import ProviderExistsError, ProviderNotFoundError
+from database.provider_records import ProviderConflictError, ProviderNotFoundError
 from init.preconfigurations import _parse_user_client_type
 
 
@@ -95,7 +95,15 @@ class TestCreatePreconfiguredProviders:
 
     async def test_existing_provider_is_skipped(self, seed, monkeypatch):
         seed.set_data({"providers": [PROVIDER, {**PROVIDER, "name": "Other"}]})
-        insert = AsyncMock(side_effect=[ProviderExistsError("exists"), None])
+        insert = AsyncMock(
+            side_effect=[
+                ProviderConflictError(
+                    conflicting_provider_name=PROVIDER["name"],
+                    conflicting_provider_id=uuid.uuid4(),
+                ),
+                None,
+            ]
+        )
         monkeypatch.setattr(pre, "insert_provider_record", insert)
 
         await pre.create_preconfigured_providers()
@@ -111,12 +119,12 @@ class TestCreatePreconfiguredModels:
 
         async def get_provider(name, session):
             if name not in providers:
-                raise ProviderNotFoundError(f"Provider '{name}' does not exist.")
+                raise ProviderNotFoundError(provider_name=name)
             return SimpleNamespace(id=providers[name], name=name)
 
         lookup = AsyncMock(side_effect=get_provider)
         insert = AsyncMock()
-        monkeypatch.setattr(pre, "get_provider_record_by_name", lookup)
+        monkeypatch.setattr(pre, "select_provider_record_by_name", lookup)
         monkeypatch.setattr(pre, "insert_provider_model", insert)
         return SimpleNamespace(
             providers=providers, lookup=lookup, insert=insert, set_data=seed.set_data

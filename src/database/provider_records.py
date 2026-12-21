@@ -1,5 +1,5 @@
-import uuid
 from dataclasses import dataclass
+from uuid import UUID
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,9 +11,44 @@ from providers.dataclasses import LangChainCon
 log = get_logger()
 
 
+# TODO: Remove unnecessary database roundtrips.
+# TODO: Provider edits should really be audited, add audit trails to schemas + insert, delete, update.
+
+
+class ProviderConflictError(Exception):
+    """Raised when a Provider record already exists in the database."""
+
+    def __init__(self, conflicting_provider_name: str, conflicting_provider_id: UUID):
+        self.conflicting_provider_name = conflicting_provider_name
+        self.conflicting_provider_id = conflicting_provider_id
+        super().__init__(
+            f"Provider '{self.conflicting_provider_name}' already exists (id {self.conflicting_provider_id})"
+        )
+
+
+class ProviderNotFoundError(Exception):
+    """Raised when a Provider record cannot be found by their Provider ID."""
+
+    def __init__(
+        self, provider_id: UUID | None = None, provider_name: str | None = None
+    ):
+        self.provider_id = provider_id
+        self.provider_name = provider_name
+        super().__init__(
+            f"Unable to find Provider with ID {self.provider_id} or name '{self.provider_name}'"
+        )
+
+
+class NoProvidersFoundError(Exception):
+    """Raised when no Providers were found within the query."""
+
+    def __init__(self, message: str = "No Provider records found in the database."):
+        super().__init__(message)
+
+
 @dataclass(frozen=True)
 class ProviderRecord:
-    id: uuid.UUID
+    id: UUID
     name: str
     base_url: str
     internal: bool
@@ -22,20 +57,6 @@ class ProviderRecord:
     use_responses_api: bool = False
     mac_address: str | None = None
     host: str | None = None
-
-
-class ProviderExistsError(ValueError):
-    """Raised when a ProviderRecord the User attempts to add already exists.
-
-    This exception is raised by `insert_provider_record` when a ProviderRecord with the same
-    id, name, base_url or mac_address already exists in the database. Each of these
-    columns is unique, so a match on any one of them is a conflict.
-
-    Attributes:
-        None - inherits from ValueError, contains only the error message.
-    """
-
-    pass
 
 
 async def insert_provider_record(
@@ -47,14 +68,14 @@ async def insert_provider_record(
     session: AsyncSession,
     mac_address: str | None = None,
     host: str | None = None,
-    id: uuid.UUID | None = None,
+    id: UUID | None = None,
     use_responses_api: bool = False,
 ) -> ProviderRecord:
     """Inserts a new ProviderRecord into the database after checking for duplicates.
 
     This function creates a new ProviderRecord in the database. Before insertion,
     it checks whether a ProviderRecord with the same id, name, base_url or mac_address
-    already exists. If a duplicate is found, it raises a `ProviderExistsError`.
+    already exists. If a duplicate is found, it raises a `ProviderConflictError`.
 
     Args:
         name: The name of the ProviderRecord (e.g., "Ollama", "OpenAI").
@@ -75,7 +96,7 @@ async def insert_provider_record(
                        including the auto-generated ID.
 
     Raises:
-        ProviderExistsError: If a ProviderRecord with the same id, name, base_url or
+        ProviderConflictError: If a ProviderRecord with the same id, name, base_url or
                             mac_address already exists in the database.
 
     Example:
@@ -104,9 +125,8 @@ async def insert_provider_record(
         await session.execute(select(ProviderSchema).where(or_(*conflicts)).limit(1))
     ).scalar_one_or_none()
     if exists:
-        raise ProviderExistsError(
-            f"Provider '{name}' conflicts with existing Provider '{exists.name}' "
-            f"(id {exists.id}): id, name, base_url and mac_address must be unique"
+        raise ProviderConflictError(
+            conflicting_provider_name=name, conflicting_provider_id=exists.id
         )
     p = ProviderSchema(
         name=name,
@@ -137,12 +157,8 @@ async def insert_provider_record(
     )
 
 
-class ProviderNotFoundError(ValueError):
-    """Raised when a ProviderRecord cannot be found in the provider_records table."""
-
-
 async def delete_provider_record_by_id(
-    id: uuid.UUID, session: AsyncSession
+    id: UUID, session: AsyncSession
 ) -> ProviderRecord:
     """Deletes a ProviderRecord from the database by its ID.
 
@@ -169,7 +185,7 @@ async def delete_provider_record_by_id(
         await session.execute(select(ProviderSchema).where(ProviderSchema.id == id))
     ).scalar_one_or_none()
     if not exists:
-        raise ProviderNotFoundError(f"ProviderRecord with ID {id} does not exist.")
+        raise ProviderNotFoundError(provider_id=id)
     deleted_record = ProviderRecord(
         id=exists.id,
         name=exists.name,
@@ -184,31 +200,6 @@ async def delete_provider_record_by_id(
     await session.delete(exists)
     log.info(f"Deleted ProviderRecord with ID {id} from database.")
     return deleted_record
-
-
-class NoProvidersFoundError(ValueError):
-    """Raised when no Providers are found in the database.
-
-    This exception is raised by `get_all_provider_records` when querying the provider_records table
-    returns no results, indicating that the database contains no Provider records.
-
-    Attributes:
-        None - inherits from ValueError, contains only the error message.
-
-    Example:
-        >>> from database.provider_records import get_all_provider_records, NoProvidersFoundError
-        >>> from sqlalchemy.ext.asyncio import AsyncSession
-        >>>
-        >>> async def get_providers(session: AsyncSession):
-        ...     try:
-        ...         records = await get_all_provider_records(session)
-        ...         return records
-        ...     except NoProvidersFoundError:
-        ...         print("No providers configured in the database")
-        ...         return []
-    """
-
-    pass
 
 
 async def get_all_provider_records(session: AsyncSession) -> list[ProviderRecord]:
@@ -245,7 +236,7 @@ async def get_all_provider_records(session: AsyncSession) -> list[ProviderRecord
     """
     records = (await session.execute(select(ProviderSchema))).scalars().all()
     if not records:
-        raise NoProvidersFoundError()
+        raise NoProvidersFoundError()  # Does not take any arguments.
     return [
         ProviderRecord(
             id=r.id,
@@ -262,7 +253,7 @@ async def get_all_provider_records(session: AsyncSession) -> list[ProviderRecord
     ]
 
 
-async def get_provider_record_by_name(
+async def select_provider_record_by_name(
     name: str, session: AsyncSession
 ) -> ProviderRecord:
     """Retrieves a single ProviderRecord by its (unique) name.
@@ -281,7 +272,7 @@ async def get_provider_record_by_name(
         await session.execute(select(ProviderSchema).where(ProviderSchema.name == name))
     ).scalar_one_or_none()
     if not r:
-        raise ProviderNotFoundError(f"Provider '{name}' does not exist.")
+        raise ProviderNotFoundError(provider_name=name)
     return ProviderRecord(
         id=r.id,
         name=r.name,
@@ -295,9 +286,7 @@ async def get_provider_record_by_name(
     )
 
 
-async def select_provider_id_by_provider_name(
-    session: AsyncSession, name: str
-) -> uuid.UUID:
+async def select_provider_id_by_provider_name(session: AsyncSession, name: str) -> UUID:
     """Returns the ID of the Provider with the given name.
 
     Raises:
@@ -309,5 +298,5 @@ async def select_provider_id_by_provider_name(
         )
     ).scalar_one_or_none()
     if provider_id is None:
-        raise ProviderNotFoundError(f"Provider '{name}' does not exist")
+        raise ProviderNotFoundError(provider_name=name)
     return provider_id

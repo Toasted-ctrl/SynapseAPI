@@ -32,10 +32,10 @@ from database.provider_models import (
     insert_provider_model,
 )
 from database.provider_records import (
-    ProviderExistsError,
+    ProviderConflictError,
     ProviderNotFoundError,
-    get_provider_record_by_name,
     insert_provider_record,
+    select_provider_record_by_name,
 )
 from database.schemas.clients import ClientSchema
 from database.schemas.provider_models import ProviderModelSchema
@@ -128,7 +128,7 @@ async def create_preconfigured_providers() -> None:
                     host=provider.get("host"),
                     mac_address=provider.get("mac_address"),
                 )
-            except ProviderExistsError as e:
+            except ProviderConflictError as e:
                 log.info(f"{e}, skipping.")
 
 
@@ -380,7 +380,7 @@ async def create_preconfigured_models() -> None:
             for provider_name, models in providers.items():
                 if provider_name not in provider_ids:
                     try:
-                        provider = await get_provider_record_by_name(
+                        provider = await select_provider_record_by_name(
                             name=provider_name, session=session
                         )
                         provider_ids[provider_name] = provider.id

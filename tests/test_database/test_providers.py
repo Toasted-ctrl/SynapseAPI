@@ -6,14 +6,14 @@ from db_helpers import make_session, params, row
 
 from database.provider_records import (
     NoProvidersFoundError,
-    ProviderExistsError,
+    ProviderConflictError,
     ProviderNotFoundError,
     ProviderRecord,
     delete_provider_record_by_id,
     get_all_provider_records,
-    get_provider_record_by_name,
     insert_provider_record,
     select_provider_id_by_provider_name,
+    select_provider_record_by_name,
 )
 from database.schemas.provider_records import ProviderSchema
 from providers.dataclasses import LangChainCon
@@ -85,7 +85,7 @@ class TestInsertProviderRecord:
         assert result.mac_address == "AA:BB:CC:DD:EE:FF"
 
     async def test_raises_error_when_provider_record_exists(self):
-        """Test that ProviderExistsError is raised when a duplicate provider record exists."""
+        """Test that ProviderConflictError is raised when a duplicate provider record exists."""
         # Create a custom row with all matching attributes
         existing = row(
             id=uuid.uuid4(),
@@ -98,10 +98,10 @@ class TestInsertProviderRecord:
         )
         session = make_session(execute=[existing])
 
-        with pytest.raises(ProviderExistsError) as exc:
+        with pytest.raises(ProviderConflictError) as exc:
             await insert_provider_record(session=session, **self.KWARGS)
 
-        assert "conflicts with existing Provider 'TestProvider'" in str(exc.value)
+        assert "Provider 'TestProvider' already exists" in str(exc.value)
         # Verify the provider record was NOT added to the session
         assert len(session.added) == 0
 
@@ -179,13 +179,13 @@ class TestInsertProviderRecord:
         existing = _provider_row(id=uuid.uuid4(), name="TestProvider", internal=False)
         session = make_session(execute=[existing])
 
-        with pytest.raises(ProviderExistsError) as exc:
+        with pytest.raises(ProviderConflictError) as exc:
             await insert_provider_record(
                 session=session,
                 **{**self.KWARGS, "base_url": "http://somewhere-else.com"},
             )
 
-        assert "conflicts with existing Provider 'TestProvider'" in str(exc.value)
+        assert "Provider 'TestProvider' already exists" in str(exc.value)
         assert len(session.added) == 0
 
     async def test_uses_given_id(self):
@@ -245,7 +245,7 @@ class TestDeleteProviderRecordById:
         with pytest.raises(ProviderNotFoundError) as exc:
             await delete_provider_record_by_id(id=provider_id, session=session)
 
-        assert f"ProviderRecord with ID {provider_id} does not exist." in str(exc.value)
+        assert f"Unable to find Provider with ID {provider_id}" in str(exc.value)
         session.delete.assert_not_called()
 
     async def test_filters_on_provider_record_id(self):
@@ -380,17 +380,13 @@ class TestGetAllProviderRecords:
 class TestNoProvidersFoundError:
     """Tests for the NoProvidersFoundError exception."""
 
-    async def test_is_value_error_subclass(self):
-        """Test that NoProvidersFoundError is a subclass of ValueError."""
-        assert issubclass(NoProvidersFoundError, ValueError)
-
     async def test_can_be_raised_with_default_message(self):
         """Test that NoProvidersFoundError can be raised with the default message."""
         with pytest.raises(NoProvidersFoundError) as exc:
             raise NoProvidersFoundError()
 
         assert isinstance(exc.value, NoProvidersFoundError)
-        assert isinstance(exc.value, ValueError)
+        assert str(exc.value) == "No Provider records found in the database."
 
     async def test_can_be_raised_with_custom_message(self):
         """Test that NoProvidersFoundError can be raised with a custom message."""
@@ -402,12 +398,12 @@ class TestNoProvidersFoundError:
 
 
 @pytest.mark.asyncio
-class TestGetProviderRecordByName:
+class TestSelectProviderRecordByName:
     async def test_returns_provider(self):
         provider = _provider_row(name="Anthropic", internal=False, host=None)
         session = make_session(execute=[provider])
 
-        result = await get_provider_record_by_name(name="Anthropic", session=session)
+        result = await select_provider_record_by_name(name="Anthropic", session=session)
 
         assert isinstance(result, ProviderRecord)
         assert result.id == provider.id
@@ -417,8 +413,8 @@ class TestGetProviderRecordByName:
     async def test_raises_when_not_found(self):
         session = make_session(execute=[None])
 
-        with pytest.raises(ProviderNotFoundError, match="'Grok / xAI' does not exist"):
-            await get_provider_record_by_name(name="Grok / xAI", session=session)
+        with pytest.raises(ProviderNotFoundError, match="Grok / xAI"):
+            await select_provider_record_by_name(name="Grok / xAI", session=session)
 
 
 @pytest.mark.asyncio

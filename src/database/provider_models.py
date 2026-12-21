@@ -144,7 +144,7 @@ async def insert_provider_model(
         select(ProviderSchema.name).where(ProviderSchema.id == provider_id)
     )
     if provider_name is None:
-        raise ProviderNotFoundError(f"Provider with ID {provider_id} does not exist.")
+        raise ProviderNotFoundError(provider_id=provider_id)
     existing = (
         await session.execute(
             select(ProviderModelSchema).where(
