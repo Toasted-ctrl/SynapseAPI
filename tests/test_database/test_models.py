@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from db_helpers import make_session, params, row
 
-from database.models import (
+from database.provider_models import (
     ProviderModelExistsError,
     ProviderModelNotFoundError,
     ProviderModelRecord,

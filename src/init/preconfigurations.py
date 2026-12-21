@@ -23,13 +23,13 @@ from database.model_sampling import (
     ModelSamplingRecordConflictError,
     insert_model_sampling_value_by_model_uuid,
 )
-from database.models import (
-    ProviderModelExistsError,
-    insert_provider_model,
-)
 from database.provider_model_pricing import (
     ModelPricingConflictError,
     insert_model_pricing_by_model_uuid,
+)
+from database.provider_models import (
+    ProviderModelExistsError,
+    insert_provider_model,
 )
 from database.providers import (
     ProviderExistsError,

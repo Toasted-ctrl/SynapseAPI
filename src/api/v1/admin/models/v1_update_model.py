@@ -6,12 +6,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.admin import UserAdminRecord, authorize_admin
 from core.model_types import model_config
-from database.models import ProviderModelNotFoundError, update_provider_model
 from database.provider_model_pricing import (
     ModelPricingNotFoundError,
     select_model_pricing_by_model_uuid,
     update_model_pricing_by_model_uuid,
 )
+from database.provider_models import ProviderModelNotFoundError, update_provider_model
 from database.session import get_db_session
 
 from .models import ProviderModelPricing, ProviderModelRead, ProviderModelUpdate

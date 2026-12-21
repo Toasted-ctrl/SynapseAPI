@@ -5,8 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.admin import UserAdminRecord, authorize_admin
 from core.model_types import model_config
-from database.models import ProviderModelExistsError, insert_provider_model
 from database.provider_model_pricing import insert_model_pricing_by_model_uuid
+from database.provider_models import ProviderModelExistsError, insert_provider_model
 from database.providers import ProviderNotFoundError
 from database.session import get_db_session
 

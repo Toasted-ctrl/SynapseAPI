@@ -8,7 +8,7 @@ from auth.user import authenticate_user
 from core.cache import cache_key_builder
 from core.logging import get_logger
 from database.model_sampling import select_model_sampling_values_by_model_uuid
-from database.models import (
+from database.provider_models import (
     ProviderModelNotFoundError,
     select_provider_model_uuid_by_model_id,
 )
