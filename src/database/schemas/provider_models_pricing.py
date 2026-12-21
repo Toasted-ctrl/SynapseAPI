@@ -21,7 +21,9 @@ from .base import Base
 class ProviderModelPricingSchema(Base):
     __tablename__ = "provider_models_pricing"
 
-    model_id: Mapped[uuid.UUID] = mapped_column(UUID, primary_key=True)
+    model_id: Mapped[uuid.UUID] = mapped_column(
+        UUID, ForeignKey("provider_models.id", ondelete="CASCADE"), primary_key=True
+    )
 
     input: Mapped[Decimal | None] = mapped_column(Numeric, nullable=True)
 

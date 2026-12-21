@@ -20,7 +20,7 @@ from database.mcp_servers import (
     insert_mcp_record,
 )
 from database.model_sampling import (
-    ModelSamplingValueConflictError,
+    ModelSamplingRecordConflictError,
     insert_model_sampling_value_by_model_uuid,
 )
 from database.models import (
@@ -488,14 +488,16 @@ async def create_preconfigured_model_pricing() -> None:
                         log.warning(f"Pricing of {label} has no currency, skipping.")
                         continue
                     try:
-                        await insert_model_pricing_by_model_uuid(
-                            model_uuid=record_id,
-                            session=session,
-                            currency_code=currency,
-                            input_m_tok=_price(pricing.get("input")),
-                            cache_read_m_tok=_price(pricing.get("cached_input")),
-                            output_m_tok=_price(pricing.get("output")),
-                        )
+                        # Savepoint so existing pricing doesn't abort the rest.
+                        async with session.begin_nested():
+                            await insert_model_pricing_by_model_uuid(
+                                model_uuid=record_id,
+                                session=session,
+                                currency_code=currency,
+                                input_m_tok=_price(pricing.get("input")),
+                                cache_read_m_tok=_price(pricing.get("cached_input")),
+                                output_m_tok=_price(pricing.get("output")),
+                            )
                     except ModelPricingConflictError as e:
                         log.info(f"{e}, skipping.")
 
@@ -571,11 +573,13 @@ async def create_preconfigured_model_sampling() -> None:
                         if name in ambiguous:
                             continue
                         try:
-                            await insert_model_sampling_value_by_model_uuid(
-                                model_id=record_id,
-                                session=session,
-                                name=name,
-                                is_supported=is_supported,
-                            )
-                        except ModelSamplingValueConflictError as e:
+                            # Savepoint so an existing value doesn't abort the rest.
+                            async with session.begin_nested():
+                                await insert_model_sampling_value_by_model_uuid(
+                                    model_id=record_id,
+                                    session=session,
+                                    name=name,
+                                    is_supported=is_supported,
+                                )
+                        except ModelSamplingRecordConflictError as e:
                             log.info(f"{e}, skipping.")

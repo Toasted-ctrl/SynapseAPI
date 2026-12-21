@@ -8,7 +8,7 @@ import pytest
 
 import init.preconfigurations as pre
 from database.client import ClientType
-from database.model_sampling import ModelSamplingValueConflictError
+from database.model_sampling import ModelSamplingRecordConflictError
 from database.models import ProviderModelExistsError
 from database.provider_model_pricing import ModelPricingConflictError
 from database.providers import ProviderExistsError, ProviderNotFoundError
@@ -270,7 +270,10 @@ class TestCreatePreconfiguredModelPricing:
         insert = AsyncMock()
         monkeypatch.setattr(pre, "insert_model_pricing_by_model_uuid", insert)
         return SimpleNamespace(
-            ids=sorted(existing, key=str), insert=insert, set_data=seed.set_data
+            ids=sorted(existing, key=str),
+            insert=insert,
+            set_data=seed.set_data,
+            session=seed.session,
         )
 
     def _models(self, **models):
@@ -344,7 +347,10 @@ class TestCreatePreconfiguredModelPricing:
         db.insert.assert_not_awaited()
 
     async def test_existing_pricing_is_skipped(self, db):
-        db.insert.side_effect = [ModelPricingConflictError("exists"), None]
+        db.insert.side_effect = [
+            ModelPricingConflictError(model_uuid=db.ids[0]),
+            None,
+        ]
         db.set_data(
             self._models(
                 a={"id": str(db.ids[0]), "pricing": PRICING},
@@ -355,6 +361,18 @@ class TestCreatePreconfiguredModelPricing:
         await pre.create_preconfigured_model_pricing()
 
         assert db.insert.await_count == 2
+
+    async def test_wraps_each_insert_in_a_savepoint(self, db):
+        db.set_data(
+            self._models(
+                a={"id": str(db.ids[0]), "pricing": PRICING},
+                b={"id": str(db.ids[1]), "pricing": PRICING},
+            )
+        )
+
+        await pre.create_preconfigured_model_pricing()
+
+        assert db.session.begin_nested.call_count == 2
 
     async def test_reads_init_provider_models_file(self, seed, monkeypatch):
         load = MagicMock(return_value={})
@@ -377,7 +395,10 @@ class TestCreatePreconfiguredModelSampling:
         insert = AsyncMock()
         monkeypatch.setattr(pre, "insert_model_sampling_value_by_model_uuid", insert)
         return SimpleNamespace(
-            ids=sorted(existing, key=str), insert=insert, set_data=seed.set_data
+            ids=sorted(existing, key=str),
+            insert=insert,
+            set_data=seed.set_data,
+            session=seed.session,
         )
 
     def _models(self, **models):
@@ -445,12 +466,25 @@ class TestCreatePreconfiguredModelSampling:
         assert self._inserted(db) == [(db.ids[0], "temperature", True)]
 
     async def test_existing_value_is_skipped(self, db):
-        db.insert.side_effect = [ModelSamplingValueConflictError("exists"), None, None]
+        db.insert.side_effect = [
+            ModelSamplingRecordConflictError(
+                sampling_name="temperature", model_uuid=db.ids[0]
+            ),
+            None,
+            None,
+        ]
         db.set_data(self._models(a={"id": str(db.ids[0]), "sampling": SAMPLING}))
 
         await pre.create_preconfigured_model_sampling()
 
         assert db.insert.await_count == 3
+
+    async def test_wraps_each_insert_in_a_savepoint(self, db):
+        db.set_data(self._models(a={"id": str(db.ids[0]), "sampling": SAMPLING}))
+
+        await pre.create_preconfigured_model_sampling()
+
+        assert db.session.begin_nested.call_count == 3
 
     async def test_reads_init_provider_models_file(self, seed, monkeypatch):
         load = MagicMock(return_value={})
