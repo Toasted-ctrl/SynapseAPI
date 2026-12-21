@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.admin import authorize_admin
-from database.providers import NoProvidersFoundError, get_all_provider_records
+from database.provider_records import NoProvidersFoundError, get_all_provider_records
 from database.session import get_db_session
 
 from .models import ProviderListRead, ProviderRead

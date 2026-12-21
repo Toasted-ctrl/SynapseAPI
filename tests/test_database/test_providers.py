@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from db_helpers import make_session, params, row
 
-from database.providers import (
+from database.provider_records import (
     NoProvidersFoundError,
     ProviderExistsError,
     ProviderNotFoundError,

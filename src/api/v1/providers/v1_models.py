@@ -12,7 +12,7 @@ from database.provider_models import (
     ProviderModelNotFoundError,
     select_provider_model_uuid_by_model_id,
 )
-from database.providers import ProviderNotFoundError
+from database.provider_records import ProviderNotFoundError
 from database.session import get_db_session
 from database.user import UserIdentity
 from providers.models import get_all_models

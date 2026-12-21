@@ -5,7 +5,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.admin import authorize_admin
 from core.model_types import model_config
-from database.providers import ProviderNotFoundError, delete_provider_record_by_id
+from database.provider_records import (
+    ProviderNotFoundError,
+    delete_provider_record_by_id,
+)
 from database.session import get_db_session
 
 router = APIRouter()

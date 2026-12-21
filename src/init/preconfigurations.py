@@ -31,7 +31,7 @@ from database.provider_models import (
     ProviderModelExistsError,
     insert_provider_model,
 )
-from database.providers import (
+from database.provider_records import (
     ProviderExistsError,
     ProviderNotFoundError,
     get_provider_record_by_name,

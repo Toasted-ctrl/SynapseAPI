@@ -79,7 +79,7 @@ async def insert_provider_record(
                             mac_address already exists in the database.
 
     Example:
-        >>> from database.providers import insert_provider_record
+        >>> from database.provider_records import insert_provider_record
         >>> from providers.dataclasses import LangChainCon
         >>> from sqlalchemy.ext.asyncio import AsyncSession
         >>>
@@ -157,7 +157,7 @@ async def delete_provider_record_by_id(
         ProviderNotFoundError: If no ProviderRecord with the given ID exists in the database.
 
     Example:
-        >>> from database.providers import delete_provider_record_by_id
+        >>> from database.provider_records import delete_provider_record_by_id
         >>> from sqlalchemy.ext.asyncio import AsyncSession
         >>>
         >>> async def remove_provider_record(session: AsyncSession, provider_id: uuid.UUID):
@@ -196,7 +196,7 @@ class NoProvidersFoundError(ValueError):
         None - inherits from ValueError, contains only the error message.
 
     Example:
-        >>> from database.providers import get_all_provider_records, NoProvidersFoundError
+        >>> from database.provider_records import get_all_provider_records, NoProvidersFoundError
         >>> from sqlalchemy.ext.asyncio import AsyncSession
         >>>
         >>> async def get_providers(session: AsyncSession):
@@ -230,7 +230,7 @@ async def get_all_provider_records(session: AsyncSession) -> list[ProviderRecord
         NoProvidersFoundError: If no Provider records are found in the database.
 
     Example:
-        >>> from database.providers import get_all_provider_records
+        >>> from database.provider_records import get_all_provider_records
         >>> from sqlalchemy.ext.asyncio import AsyncSession
         >>>
         >>> async def list_all_providers(session: AsyncSession):

@@ -16,7 +16,7 @@ from database.provider_models import (
     select_provider_models,
     update_provider_model,
 )
-from database.providers import ProviderNotFoundError
+from database.provider_records import ProviderNotFoundError
 from database.schemas.provider_models import ProviderModelSchema
 
 pytestmark = pytest.mark.asyncio
