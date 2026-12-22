@@ -60,14 +60,22 @@ async def clear_providers_cache() -> None:
     """Drops the cached responses in the providers namespace for all Users, so
     Provider and model changes by Admins show up right away.
 
+    Finds the keys with SCAN instead of FastAPICache.clear, which runs KEYS: that
+    blocks Redis while it walks every key, and the Redis ACL doesn't allow it.
+
     Runs before the request's session commits, which only happens after the response
     is sent: a request in between can still cache the old state until it expires.
 
     A failure to clear is logged, not raised, so it doesn't fail the Admin's change;
     the cached responses expire on their own.
     """
+    pattern = f"{FastAPICache.get_prefix()}:{PROVIDERS_CACHE_NAMESPACE}:*"
     try:
-        await FastAPICache.clear(namespace=PROVIDERS_CACHE_NAMESPACE)
+        redis = FastAPICache.get_backend().redis
+        keys = [key async for key in redis.scan_iter(match=pattern, count=500)]
+        if keys:
+            await redis.delete(*keys)
+        log.debug(f"Cleared {len(keys)} cached responses matching '{pattern}'.")
     except Exception:
         log.exception(
             f"Could not clear the '{PROVIDERS_CACHE_NAMESPACE}' cache; "

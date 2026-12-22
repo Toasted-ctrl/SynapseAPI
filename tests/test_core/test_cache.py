@@ -1,5 +1,5 @@
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from starlette.requests import Request
@@ -148,23 +148,48 @@ class TestCacheKeyBuilder:
         assert key.startswith(f"{PREFIX}:{PROVIDERS_CACHE_NAMESPACE}:endpoint:")
 
 
+def fake_backend(monkeypatch, keys):
+    """Patches FastAPICache with a Redis backend whose SCAN yields keys."""
+
+    async def scan_iter(match, count):
+        for key in keys:
+            yield key
+
+    redis = SimpleNamespace(
+        scan_iter=MagicMock(side_effect=scan_iter), delete=AsyncMock()
+    )
+    monkeypatch.setattr(
+        cache.FastAPICache, "get_backend", lambda: SimpleNamespace(redis=redis)
+    )
+    monkeypatch.setattr(cache.FastAPICache, "get_prefix", lambda: PREFIX)
+    return redis
+
+
 @pytest.mark.asyncio
 class TestClearProvidersCache:
-    async def test_clears_providers_namespace(self, monkeypatch):
-        """Test that the providers namespace is cleared."""
-        clear = AsyncMock()
-        monkeypatch.setattr(cache.FastAPICache, "clear", clear)
+    async def test_scans_and_deletes_providers_namespace(self, monkeypatch):
+        """Test that keys under the providers namespace are found with SCAN and
+        deleted."""
+        redis = fake_backend(monkeypatch, keys=[b"k1", b"k2"])
 
         await clear_providers_cache()
 
-        clear.assert_awaited_once_with(namespace=PROVIDERS_CACHE_NAMESPACE)
+        redis.scan_iter.assert_called_once_with(
+            match=f"{PREFIX}:{PROVIDERS_CACHE_NAMESPACE}:*", count=500
+        )
+        redis.delete.assert_awaited_once_with(b"k1", b"k2")
+
+    async def test_no_keys_skips_delete(self, monkeypatch):
+        """Test that DEL isn't sent without keys, as Redis rejects an empty DEL."""
+        redis = fake_backend(monkeypatch, keys=[])
+
+        await clear_providers_cache()
+
+        redis.delete.assert_not_called()
 
     async def test_clear_failure_is_not_raised(self, monkeypatch):
         """Test that a cache error doesn't fail the Admin's change."""
-        monkeypatch.setattr(
-            cache.FastAPICache,
-            "clear",
-            AsyncMock(side_effect=ConnectionError("Redis down")),
-        )
+        redis = fake_backend(monkeypatch, keys=[b"k1"])
+        redis.delete.side_effect = ConnectionError("Redis down")
 
         await clear_providers_cache()
