@@ -232,7 +232,6 @@ async def conversation(
             user_vs_memories=settings.tools.user_vs_memories,
             user_vs_skills=settings.tools.user_vs_skills,
             user_id=user.user_id,
-            pr=registry,
         )
 
         _check_client_tool_names(payload=payload, tools=tools)
@@ -324,7 +323,6 @@ async def conversation_stream(
             user_vs_memories=settings.tools.user_vs_memories,
             user_vs_skills=settings.tools.user_vs_skills,
             user_id=user.user_id,
-            pr=registry,
         )
 
         _check_client_tool_names(payload=payload, tools=tools)
