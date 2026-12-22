@@ -65,11 +65,11 @@ Every client authenticates with an API key. There are three client types:
 - Admins can register and remove models for each expertise (chat completion, translation, vector embedding, System One) through the API.
 - Admins can list, register, update (including enable/disable) and remove MCP servers.
 - Admins can list, grant and revoke users' access to MCP servers.
-- Admins can list, register and remove providers, including internal ones such as self-hosted Ollama instances.
+- Admins can list, register, update and remove providers, including internal ones such as self-hosted Ollama instances. An update can change a provider's base URL, switch it to the Responses API, or enable/disable it. Disabled providers are hidden from users and can't be used for inference.
 - Admins can see which providers have an unexpired API key and add a key to a provider. Keys are stored encrypted and are never returned by the API.
 - Admins can look up users by email and view, set, or update their spend limit in USD (including disabling the limit).
 - Admins can see spend (in USD) and token usage per model for the current or previous month, for a single user (along with their spend limit) or across all users.
-- Changes to models, model pricing, sampling parameters, MCP servers and user spend limits are audit-logged: the database records when each change was made, which database role made it and which admin made it.
+- Changes to providers, models, model pricing, sampling parameters, MCP servers and user spend limits are audit-logged: the database records when each change was made, which database role made it and which admin made it.
 
 ## Supported LLM Providers
 Every provider listed here has been tested and verified with a personally obtained API key.
@@ -157,7 +157,7 @@ All endpoints are prefixed with `/api/v1`. Full interactive documentation is ava
 | Tools        | `GET /tools/mcp`                                                          | Active MCP servers you have access to (Admins: all) |
 | Health       | `GET /root`, `GET /status`                                                | Service info and health check                   |
 | Admin        | `GET, POST /admin/models`, `PATCH, DELETE /admin/models/{id}`             | List, allow, enable/disable or remove models per Provider (Admin only) |
-| Admin        | `GET, POST, DELETE /admin/providers`                                      | List, register, or remove providers (Admin only) |
+| Admin        | `GET, POST, DELETE /admin/providers`, `PATCH /admin/providers/{provider_id}` | List, register, update (base URL, Responses API, enable/disable) or remove providers (Admin only) |
 | Admin        | `GET, POST /admin/providers/keys`                                         | View provider API key status, or add a key to a provider (Admin only) |
 | Admin        | `GET, POST, DELETE /admin/tools/mcp`, `PATCH /admin/tools/mcp/{mcp_id}`   | List (including disabled), register, update or remove MCP servers (Admin only) |
 | Admin        | `GET /admin/tools/mcp-access/{mcp_id}`, `POST, DELETE /admin/tools/mcp-access` | List, grant or revoke users' access to an MCP server (Admin only) |

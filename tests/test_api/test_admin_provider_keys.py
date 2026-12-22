@@ -96,6 +96,13 @@ class TestAdminGetProviderKeys:
 
         assert "enc:secret" not in result.model_dump_json()
 
+    async def test_includes_inactive_providers(self, session, registry):
+        await endpoint.admin_get_provider_keys(session=session)
+
+        endpoint.select_all_provider_configurations.assert_awaited_once_with(
+            session=session, include_inactive=True
+        )
+
 
 @pytest.mark.asyncio
 class TestAdminAddProviderKey:
@@ -120,6 +127,17 @@ class TestAdminAddProviderKey:
         assert result.provider_name == "OpenAI"
         assert result.api_key_short == "sk-abcdefg"
         assert result.created_at == NOW
+
+    async def test_includes_inactive_providers(self, session, registry, insert_key):
+        body = ProviderKeyCreate(
+            provider_id=registry["OpenAI"].id, api_key="sk-abcdefghijk"
+        )
+
+        await endpoint.admin_add_provider_key(key=body, session=session, admin=ADMIN)
+
+        endpoint.select_all_provider_configurations.assert_awaited_once_with(
+            session=session, include_inactive=True
+        )
 
     async def test_unknown_provider_is_404(self, session, registry, insert_key):
         body = ProviderKeyCreate(provider_id=uuid.uuid4(), api_key="sk-abcdefghijk")

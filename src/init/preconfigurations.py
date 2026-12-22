@@ -116,18 +116,21 @@ async def create_preconfigured_providers() -> None:
                 )
                 continue
             try:
-                await insert_provider_record(
-                    session=session,
-                    id=provider_id,
-                    name=name,
-                    langchain_con=provider.get("langchain_con"),
-                    base_url=provider.get("base_url"),
-                    internal=provider.get("internal"),
-                    requires_api_key=provider.get("requires_api_key"),
-                    use_responses_api=provider.get("use_responses_api", False),
-                    host=provider.get("host"),
-                    mac_address=provider.get("mac_address"),
-                )
+                # Savepoint so an existing Provider doesn't abort the rest.
+                async with session.begin_nested():
+                    await insert_provider_record(
+                        session=session,
+                        id=provider_id,
+                        name=name,
+                        langchain_con=provider.get("langchain_con"),
+                        base_url=provider.get("base_url"),
+                        internal=provider.get("internal"),
+                        requires_api_key=provider.get("requires_api_key"),
+                        use_responses_api=provider.get("use_responses_api", False),
+                        is_active=provider.get("is_active", True),
+                        host=provider.get("host"),
+                        mac_address=provider.get("mac_address"),
+                    )
             except ProviderConflictError as e:
                 log.info(f"{e}, skipping.")
 

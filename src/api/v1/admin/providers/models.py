@@ -52,6 +52,12 @@ class ProviderCreate(BaseModel):
             "Providers that implement it (e.g. OpenAI).",
         ),
     ] = False
+    is_active: Annotated[
+        bool,
+        Field(
+            description="Whether the Provider is active (True) or disabled (False).",
+        ),
+    ] = True
     mac_address: Annotated[
         str | None,
         Field(
@@ -67,6 +73,31 @@ class ProviderCreate(BaseModel):
             default=None,
             description="Optional hostname associated with the Provider.",
         ),
+    ] = None
+
+
+class ProviderUpdate(BaseModel):
+    """Fields to change on a Provider. Omitted fields are left unchanged."""
+
+    base_url: Annotated[
+        str | None,
+        Field(
+            min_length=1,
+            max_length=100,
+            description="New base URL of the Provider's API endpoint.",
+        ),
+    ] = None
+    use_responses_api: Annotated[
+        bool | None,
+        Field(
+            description="Whether ChatOpenAI should use the Responses API "
+            "(/v1/responses) instead of Chat Completions. Only enable for "
+            "Providers that implement it (e.g. OpenAI).",
+        ),
+    ] = None
+    is_active: Annotated[
+        bool | None,
+        Field(description="Enable (true) or disable (false) the Provider."),
     ] = None
 
 
@@ -101,6 +132,10 @@ class ProviderRead(BaseModel):
         bool,
         Field(description="Whether ChatOpenAI uses the Responses API."),
     ] = False
+    is_active: Annotated[
+        bool,
+        Field(description="Whether the Provider is active."),
+    ] = True
     mac_address: Annotated[
         str | None,
         Field(description="Optional MAC address associated with the Provider."),

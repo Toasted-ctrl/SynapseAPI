@@ -111,13 +111,33 @@ class TestSelectAllProviderConfigurations:
     async def test_query_outer_joins_on_unexpired_keys(self):
         session = make_session(execute=[[]])
 
-        await select_all_provider_configurations(session)
+        await select_all_provider_configurations(session, include_inactive=True)
 
         stmt = session.execute.await_args.args[0]
         sql = str(stmt.compile(dialect=postgresql.dialect()))
         assert "LEFT OUTER JOIN provider_keys ON" in sql
         assert "provider_keys.expires_at >" in sql
         assert "WHERE" not in sql  # expiry filter must not drop key-less Providers
+
+    async def test_leaves_out_inactive_providers_by_default(self):
+        session = make_session(execute=[[]])
+
+        await select_all_provider_configurations(session)
+
+        stmt = session.execute.await_args.args[0]
+        sql = str(stmt.compile(dialect=postgresql.dialect()))
+        where = sql.split("WHERE", 1)[1].split("ORDER BY", 1)[0]
+        assert "provider_records.is_active" in where
+        assert "expires_at" not in where  # expiry filter stays in the join
+
+    async def test_include_inactive_drops_the_is_active_filter(self):
+        session = make_session(execute=[[]])
+
+        await select_all_provider_configurations(session, include_inactive=True)
+
+        stmt = session.execute.await_args.args[0]
+        sql = str(stmt.compile(dialect=postgresql.dialect()))
+        assert "is_active" not in sql
 
 
 class TestProviderKeyRegistry:

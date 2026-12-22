@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.admin import authorize_admin
-from database.provider_records import NoProvidersFoundError, get_all_provider_records
+from database.provider_records import NoProvidersFoundError, select_all_provider_records
 from database.session import get_db_session
 
 from .models import ProviderListRead, ProviderRead
@@ -25,22 +25,11 @@ router = APIRouter()
 async def admin_get_providers(
     session: AsyncSession = Depends(get_db_session),
 ) -> ProviderListRead:
-    """Retrieve all provider records from the database.
-
-    Args:
-        session: The async SQLAlchemy session.
-
-    Returns:
-        ProviderListRead: A list of all provider records.
-
-    Raises:
-        HTTPException 404: If no providers are found in the database.
-    """
     try:
-        providers = await get_all_provider_records(session=session)
-    except NoProvidersFoundError:
+        providers = await select_all_provider_records(session=session)
+    except NoProvidersFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="No providers found in the database.",
+            detail=str(e),
         )
     return ProviderListRead(providers=[ProviderRead(**asdict(p)) for p in providers])

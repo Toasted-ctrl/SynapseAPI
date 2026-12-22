@@ -66,7 +66,7 @@ async def store_semantic_document(
     )
 
     p_reg: ProviderKeyRegistry = await select_all_provider_configurations(
-        session=session
+        session=session, include_inactive=True
     )
 
     prov: ProviderKeyConfiguration = getattr(p_reg, vscf.embedding_provider)
@@ -128,7 +128,7 @@ async def search_document(
     )
 
     p_reg: ProviderKeyRegistry = await select_all_provider_configurations(
-        session=session
+        session=session, include_inactive=True
     )
 
     prov: ProviderKeyConfiguration = getattr(p_reg, vscf.embedding_provider)

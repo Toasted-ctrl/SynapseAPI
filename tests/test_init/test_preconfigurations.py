@@ -98,8 +98,8 @@ class TestCreatePreconfiguredProviders:
         insert = AsyncMock(
             side_effect=[
                 ProviderConflictError(
-                    conflicting_provider_name=PROVIDER["name"],
-                    conflicting_provider_id=uuid.uuid4(),
+                    name=PROVIDER["name"],
+                    base_url=PROVIDER["base_url"],
                 ),
                 None,
             ]
@@ -109,6 +109,15 @@ class TestCreatePreconfiguredProviders:
         await pre.create_preconfigured_providers()
 
         assert insert.await_count == 2
+
+    async def test_wraps_each_insert_in_a_savepoint(self, seed, monkeypatch):
+        seed.set_data({"providers": [PROVIDER, {**PROVIDER, "name": "Other"}]})
+        insert = AsyncMock()
+        monkeypatch.setattr(pre, "insert_provider_record", insert)
+
+        await pre.create_preconfigured_providers()
+
+        assert seed.session.begin_nested.call_count == 2
 
 
 @pytest.mark.asyncio

@@ -206,7 +206,7 @@ async def insert_user_skill(
         )
 
         p_reg: ProviderKeyRegistry = await select_all_provider_configurations(
-            session=session
+            session=session, include_inactive=True
         )
 
         prov: ProviderKeyConfiguration = getattr(p_reg, vscf.embedding_provider)
@@ -378,7 +378,7 @@ async def update_user_skill_by_skill_id(
 
             # Get provider config
             p_reg: ProviderKeyRegistry = await select_all_provider_configurations(
-                session=session
+                session=session, include_inactive=True
             )
             prov: ProviderKeyConfiguration = getattr(p_reg, vscf.embedding_provider)
 
