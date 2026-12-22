@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.admin import authorize_admin
+from core.cache import clear_providers_cache
 from core.model_types import model_config
 from database.provider_models import ProviderModelNotFoundError, delete_provider_model
 from database.session import get_db_session
@@ -30,4 +31,5 @@ async def admin_delete_model(
         deleted = await delete_provider_model(session=session, id=id)
     except ProviderModelNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    await clear_providers_cache()
     model_config.invalidate(deleted.provider_name)

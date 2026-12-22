@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.admin import UserAdminRecord, authorize_admin
+from core.cache import clear_providers_cache
 from core.model_types import model_config
 from database.provider_model_pricing import insert_model_pricing_by_model_uuid
 from database.provider_models import ProviderModelExistsError, insert_provider_model
@@ -56,5 +57,6 @@ async def admin_add_model(
         cache_read_m_tok=model.pricing.ppm_cache_read_tokens,
         output_m_tok=model.pricing.ppm_output_token,
     )
+    await clear_providers_cache()
     model_config.invalidate(created.provider_name)
     return ProviderModelRead(**asdict(created), pricing=model.pricing)

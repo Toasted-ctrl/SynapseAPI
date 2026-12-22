@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.admin import UserAdminRecord, authorize_admin
+from core.cache import clear_providers_cache
 from database.provider_configurations import select_all_provider_configurations
 from database.provider_keys import (
     AIProviderKeyConflictError,
@@ -110,6 +111,7 @@ async def admin_add_provider_key(
         )
     except AIProviderKeyConflictError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+    await clear_providers_cache()
     return ProviderKeyRead(
         provider_id=created.provider_id,
         provider_name=provider.name,

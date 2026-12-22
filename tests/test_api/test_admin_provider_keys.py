@@ -73,6 +73,13 @@ def insert_key(monkeypatch):
     return mock
 
 
+@pytest.fixture(autouse=True)
+def clear_cache(monkeypatch):
+    mock = AsyncMock()
+    monkeypatch.setattr(endpoint, "clear_providers_cache", mock)
+    return mock
+
+
 @pytest.mark.asyncio
 class TestAdminGetProviderKeys:
     async def test_lists_every_provider_with_key_status(self, session, registry):
@@ -128,6 +135,15 @@ class TestAdminAddProviderKey:
         assert result.api_key_short == "sk-abcdefg"
         assert result.created_at == NOW
 
+    async def test_clears_cache(self, session, registry, insert_key, clear_cache):
+        body = ProviderKeyCreate(
+            provider_id=registry["OpenAI"].id, api_key="sk-abcdefghijk"
+        )
+
+        await endpoint.admin_add_provider_key(key=body, session=session, admin=ADMIN)
+
+        clear_cache.assert_awaited_once_with()
+
     async def test_includes_inactive_providers(self, session, registry, insert_key):
         body = ProviderKeyCreate(
             provider_id=registry["OpenAI"].id, api_key="sk-abcdefghijk"
@@ -165,7 +181,9 @@ class TestAdminAddProviderKey:
         assert exc.value.status_code == status.HTTP_400_BAD_REQUEST
         insert_key.assert_not_awaited()
 
-    async def test_existing_unexpired_key_is_409(self, session, registry, insert_key):
+    async def test_existing_unexpired_key_is_409(
+        self, session, registry, insert_key, clear_cache
+    ):
         insert_key.side_effect = AIProviderKeyConflictError("already exists")
         body = ProviderKeyCreate(
             provider_id=registry["Anthropic"].id, api_key="sk-abcdefghijk"
@@ -178,6 +196,7 @@ class TestAdminAddProviderKey:
 
         assert exc.value.status_code == status.HTTP_409_CONFLICT
         assert exc.value.detail == "already exists"
+        clear_cache.assert_not_called()
 
 
 class TestProviderKeyCreate:

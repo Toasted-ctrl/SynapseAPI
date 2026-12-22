@@ -1,9 +1,15 @@
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from starlette.requests import Request
 
-from core.cache import cache_key_builder
+from core import cache
+from core.cache import (
+    PROVIDERS_CACHE_NAMESPACE,
+    cache_key_builder,
+    clear_providers_cache,
+)
 from security.hmac import hash_hmac
 
 HMAC_KEY = b"test-hmac-key"
@@ -12,11 +18,10 @@ PREFIX = "test-prefix"
 
 @pytest.fixture(autouse=True)
 def patch_deps(monkeypatch):
-    """Patches the HMAC key and the FastAPICache prefix."""
+    """Patches the HMAC key."""
     monkeypatch.setattr(
         "core.cache.config", SimpleNamespace(BLIND_INDEX_HMAC_KEY=HMAC_KEY)
     )
-    monkeypatch.setattr("core.cache.FastAPICache.get_prefix", lambda: PREFIX)
 
 
 def make_request(path="/v1/providers/models/sampling", query=b"", api_key=None):
@@ -36,11 +41,11 @@ def endpoint():
     pass
 
 
-def build(request, user=None, func=endpoint):
+def build(request, user=None, func=endpoint, namespace=""):
     """Calls the builder the same way fastapi-cache does."""
     return cache_key_builder(
         func,
-        "",
+        f"{PREFIX}:{namespace}",
         request=request,
         response=None,
         args=(),
@@ -135,3 +140,31 @@ class TestCacheKeyBuilder:
 
         request = make_request()
         assert build(request) != build(request, func=other_endpoint)
+
+    def test_namespace_follows_prefix(self):
+        """Test that a namespace sits between prefix and function, so that
+        FastAPICache.clear(namespace=...) matches the key."""
+        key = build(make_request(), namespace=PROVIDERS_CACHE_NAMESPACE)
+        assert key.startswith(f"{PREFIX}:{PROVIDERS_CACHE_NAMESPACE}:endpoint:")
+
+
+@pytest.mark.asyncio
+class TestClearProvidersCache:
+    async def test_clears_providers_namespace(self, monkeypatch):
+        """Test that the providers namespace is cleared."""
+        clear = AsyncMock()
+        monkeypatch.setattr(cache.FastAPICache, "clear", clear)
+
+        await clear_providers_cache()
+
+        clear.assert_awaited_once_with(namespace=PROVIDERS_CACHE_NAMESPACE)
+
+    async def test_clear_failure_is_not_raised(self, monkeypatch):
+        """Test that a cache error doesn't fail the Admin's change."""
+        monkeypatch.setattr(
+            cache.FastAPICache,
+            "clear",
+            AsyncMock(side_effect=ConnectionError("Redis down")),
+        )
+
+        await clear_providers_cache()

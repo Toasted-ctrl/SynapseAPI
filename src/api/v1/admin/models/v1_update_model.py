@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.admin import UserAdminRecord, authorize_admin
+from core.cache import clear_providers_cache
 from core.model_types import model_config
 from database.provider_model_pricing import (
     ModelPricingNotFoundError,
@@ -76,5 +77,6 @@ async def admin_update_model(
             )
         except ModelPricingNotFoundError:
             pricing = None
+    await clear_providers_cache()
     model_config.invalidate(updated.provider_name)
     return ProviderModelRead(**asdict(updated), pricing=pricing)

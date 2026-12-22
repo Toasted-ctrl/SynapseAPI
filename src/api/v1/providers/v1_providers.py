@@ -3,7 +3,7 @@ from fastapi_cache.decorator import cache
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.user import authenticate_user
-from core.cache import cache_key_builder
+from core.cache import PROVIDERS_CACHE_NAMESPACE, cache_key_builder
 from database.provider_configurations import select_all_provider_configurations
 from database.session import get_db_session
 from database.user import UserIdentity
@@ -23,7 +23,7 @@ router = APIRouter()
     ),
     tags=["Providers"],
 )
-@cache(expire=600, key_builder=cache_key_builder)
+@cache(expire=600, key_builder=cache_key_builder, namespace=PROVIDERS_CACHE_NAMESPACE)
 async def get_all_providers(
     user: UserIdentity = Depends(authenticate_user),
     session: AsyncSession = Depends(get_db_session),

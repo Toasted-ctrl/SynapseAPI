@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.admin import UserAdminRecord, authorize_admin
+from core.cache import clear_providers_cache
 from core.model_types import model_config
 from database.provider_records import (
     ProviderConflictError,
@@ -50,5 +51,6 @@ async def admin_update_provider(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except ProviderConflictError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+    await clear_providers_cache()
     model_config.invalidate(updated.name)
     return ProviderRead(**asdict(updated))

@@ -49,6 +49,13 @@ def invalidate(monkeypatch):
     return mock
 
 
+@pytest.fixture(autouse=True)
+def clear_cache(monkeypatch):
+    mock = AsyncMock()
+    monkeypatch.setattr(endpoint, "clear_providers_cache", mock)
+    return mock
+
+
 @pytest.mark.asyncio
 class TestAdminUpdateProvider:
     async def test_passes_fields_and_admin_and_returns_provider(
@@ -103,7 +110,26 @@ class TestAdminUpdateProvider:
 
         invalidate.assert_called_once_with("OpenAI")
 
-    async def test_returns_404_when_provider_missing(self, session, update, invalidate):
+    async def test_clears_cache_before_invalidating_models(
+        self, session, update, invalidate, clear_cache
+    ):
+        order = MagicMock()
+        clear_cache.side_effect = lambda **_: order.clear_cache()
+        invalidate.side_effect = lambda *_: order.invalidate()
+
+        await endpoint.admin_update_provider(
+            provider_id=PROVIDER_ID,
+            payload=ProviderUpdate(is_active=False),
+            session=session,
+            admin=ADMIN,
+        )
+
+        clear_cache.assert_awaited_once_with()
+        assert [c[0] for c in order.mock_calls] == ["clear_cache", "invalidate"]
+
+    async def test_returns_404_when_provider_missing(
+        self, session, update, invalidate, clear_cache
+    ):
         update.side_effect = ProviderNotFoundError(provider_id=PROVIDER_ID)
 
         with pytest.raises(HTTPException) as exc:
@@ -117,8 +143,11 @@ class TestAdminUpdateProvider:
         assert exc.value.status_code == status.HTTP_404_NOT_FOUND
         assert str(PROVIDER_ID) in exc.value.detail
         invalidate.assert_not_called()
+        clear_cache.assert_not_called()
 
-    async def test_returns_409_when_base_url_taken(self, session, update, invalidate):
+    async def test_returns_409_when_base_url_taken(
+        self, session, update, invalidate, clear_cache
+    ):
         update.side_effect = ProviderConflictError(base_url="http://taken.example")
 
         with pytest.raises(HTTPException) as exc:
@@ -132,6 +161,7 @@ class TestAdminUpdateProvider:
         assert exc.value.status_code == status.HTTP_409_CONFLICT
         assert "base URL 'http://taken.example'" in exc.value.detail
         invalidate.assert_not_called()
+        clear_cache.assert_not_called()
 
 
 class TestProviderUpdate:
