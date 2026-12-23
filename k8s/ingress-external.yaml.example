@@ -1,0 +1,28 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: synapse-api-ingress-external
+  namespace: synapse-api
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    # nginx annotations required so CLI LLM streams don't end prematurely.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - synapse-api.example.com
+      secretName: synapse-api-tls
+  rules:
+    - host: synapse-api.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: synapse-api-service
+                port:
+                  number: 80

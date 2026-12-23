@@ -1,8 +1,8 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: artificial-intelligence-api-config
-  namespace: artificial-intelligence-api
+  name: synapse-api-config
+  namespace: synapse-api
 data:
   APP_ENV: "production"
   LOG_LEVEL: "info"
@@ -10,6 +10,6 @@ data:
   PG_DIALECT: "postgresql"
   PG_DRIVER: "psycopg2"
   REDIS_PORT: "6379"
-  COOKIE_SECURE: "false"
+  COOKIE_SECURE: "true"
   COOKIE_MAX_AGE: "86400"
-  ENABLE_GOOGLE_LOGIN: "false"
+  ENABLE_GOOGLE_LOGIN: "true"
