@@ -1,10 +1,10 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: artificial-intelligence-api
-  namespace: artificial-intelligence-api
+  name: synapse-api
+  namespace: synapse-api
   labels:
-    app: artificial-intelligence-api
+    app: synapse-api
     keel.sh/policy: major
     keel.sh/trigger: poll
   annotations:
@@ -13,7 +13,7 @@ spec:
   replicas: 3
   selector:
     matchLabels:
-      app: artificial-intelligence-api
+      app: synapse-api
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -22,7 +22,7 @@ spec:
   template:
     metadata:
       labels:
-        app: artificial-intelligence-api
+        app: synapse-api
     spec:
       # Pull from private registry
       imagePullSecrets:
@@ -36,8 +36,8 @@ spec:
         fsGroup: 1000
       
       containers:
-        - name: artificial-intelligence-api
-          image: "YOUR IMAGE REPOSITORY/artificial-intelligence-api:latest"
+        - name: synapse-api
+          image: "YOUR IMAGE REPOSITORY/synapse-api:latest"
           imagePullPolicy: Always
           
           ports:
@@ -48,9 +48,9 @@ spec:
           # Load config from ConfigMap
           envFrom:
             - configMapRef:
-                name: artificial-intelligence-api-config
+                name: synapse-api-config
             - secretRef:
-                name: artificial-intelligence-api-secret
+                name: synapse-api-secret
           
           # Resource limits
           resources:
@@ -108,4 +108,4 @@ spec:
           emptyDir: {}
         - name: app-data
           persistentVolumeClaim:
-            claimName: artificial-intelligence-api-pvc
+            claimName: synapse-api-pvc

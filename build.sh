@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # ─────────────────────────────────────────────
-# build.sh — AI API Build Script
+# build.sh — SynapseAPI Build Script
 # ─────────────────────────────────────────────
 # Usage:
 #   ./build.sh --patch               # Build + auto-increment PATCH
@@ -11,16 +11,20 @@ set -euo pipefail
 #   ./build.sh --patch --push        # Bump, build, and push in one step
 #   ./build.sh --no-cache --patch    # Build without Docker layer cache
 #
+# Registry (only required for --push), first match wins:
+#   --registry <host[:port]>         # Flag
+#   REGISTRY=<host[:port]>           # Environment variable
+#
 # Image naming:
-#   storage01/artificial-intelligence-api:<version>
-#   storage01/artificial-intelligence-api:latest
+#   <registry>/synapse-api:<version>
+#   <registry>/synapse-api:latest
 # ─────────────────────────────────────────────
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # ─── Image & registry config ──────────────
-IMAGE_NAME="artificial-intelligence-api"
-REGISTRY="storage01:5000"
+IMAGE_NAME="synapse-api"
+REGISTRY="${REGISTRY:-}"  # Overridden by --registry
 VERSION_FILE="${SCRIPT_DIR}/.version"
 
 # ─── Docker config ─────────────────────────
@@ -41,10 +45,10 @@ err()   { echo -e "${RED}[error]${NC} $*" >&2; }
 
 usage() {
     echo ""
-    echo -e "${BOLD}AI API Build System${NC}"
+    echo -e "${BOLD}SynapseAPI Build System${NC}"
     echo ""
     echo "Usage:"
-    echo "  $0 [--major|--minor|--patch] [--no-cache] [--push]"
+    echo "  $0 [--major|--minor|--patch] [--no-cache] [--push] [--registry <host[:port]>]"
     echo ""
     echo "Options:"
     echo "  --patch      Increment patch version (default bump)"
@@ -52,10 +56,11 @@ usage() {
     echo "  --major      Bump major version, reset minor & patch to 0"
     echo "  --no-cache   Pass --no-cache to docker build"
     echo "  --push       Push image to registry after build"
+    echo "  --registry   Registry to push to (default: \$REGISTRY), required for --push"
     echo ""
     echo "Images are tagged as:"
-    echo "  ${REGISTRY}/${IMAGE_NAME}:<version>"
-    echo "  ${REGISTRY}/${IMAGE_NAME}:latest"
+    echo "  ${REGISTRY:-<registry>}/${IMAGE_NAME}:<version>"
+    echo "  ${REGISTRY:-<registry>}/${IMAGE_NAME}:latest"
     echo ""
     echo "Examples:"
     echo "  $0 --patch                # 0.1.0 → 0.1.1"
@@ -120,6 +125,14 @@ main() {
                 ;;
             --no-cache)  docker_flags="--no-cache"; shift ;;
             --push)      push=true;                 shift ;;
+            --registry)
+                if [[ -z "${2:-}" || "$2" == -* ]]; then
+                    err "--registry requires a value, e.g. --registry registry.example.com:5000"
+                    exit 1
+                fi
+                REGISTRY="$2"
+                shift 2
+                ;;
             --help|-h)   usage ;;
             -*)          err "Unknown option: $1"; usage ;;
             *)           err "Unknown argument: $1"; usage ;;
@@ -128,10 +141,16 @@ main() {
 
     [[ -z "$bump_type" && "$push" == false ]] && usage
 
+    # Checked before building, so a missing registry doesn't bump the version.
+    if [[ "$push" == true && -z "$REGISTRY" ]]; then
+        err "No registry configured. Use --registry <host[:port]> or set REGISTRY."
+        exit 1
+    fi
+
     echo ""
     echo "╔══════════════════════════════════════════════════╗"
-    echo "║              AI API Build System                 ║"
-    printf "║              Registry: %-25s ║\n" "$REGISTRY"
+    echo "║              SynapseAPI Build System             ║"
+    printf "║              Registry: %-25s ║\n" "${REGISTRY:-(not set)}"
     echo "╚══════════════════════════════════════════════════╝"
 
     local current_version
@@ -160,7 +179,7 @@ main() {
             -t "$image_latest" \
             --label "app.name=${IMAGE_NAME}" \
             --label "app.version=${new_version}" \
-            --label "app.registry=${REGISTRY}" \
+            ${REGISTRY:+--label "app.registry=${REGISTRY}"} \
             --label "app.built=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             "$SCRIPT_DIR"; then
             err "Docker build FAILED — version not incremented"

@@ -2,20 +2,20 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
 
+from .integrity import is_unique_violation
 from .schemas.administrators import AdministratorSchema
 
 log = get_logger()
 
-
-class AdminError(Exception):
-    """Base exception for all Admin related errors."""
+ADMINISTRATORS_PK = "administrators_pkey"
 
 
-class NoAdminError(AdminError):
+class NoAdminError(Exception):
     """Raised when the User is not an Admin."""
 
     def __init__(self, user_id: UUID):
@@ -23,7 +23,7 @@ class NoAdminError(AdminError):
         super().__init__(f"User {user_id} is not an Administrator")
 
 
-class UserAdminConflictError(AdminError):
+class UserAdminConflictError(Exception):
     """Raised when the User is already an Admin."""
 
     def __init__(self, user_id: UUID):
@@ -58,25 +58,37 @@ async def select_user_admin_record_by_user_id(
 
 
 async def insert_user_admin_record(
-    user_id: UUID, session: AsyncSession
+    user_id: UUID, session: AsyncSession, created_by: UUID | None = None
 ) -> UserAdminRecord:
     """Adds a User as a basic Admin to the administrators table, enabling basic
     Administrator access.
 
+    The row is only flushed, not committed; the caller owns the transaction.
+
+    Args:
+        user_id: The ID of the User becoming an Admin.
+        session: The async database session.
+        created_by: The ID of the Admin adding the new Admin, or None for
+            system-initiated changes. Stored in both created_by and updated_by.
+
     Raises:
         UserAdminConflictError: If the User is already registered as an Admin.
+        IntegrityError: Any other integrity violation (e.g. a foreign key
+            violation), re-raised unchanged.
     """
 
-    try:
-        await select_user_admin_record_by_user_id(user_id=user_id, session=session)
-    except NoAdminError as e:
-        log.info(f"{str(e)}, inserting new Admin record...")
-    else:
-        # Runs if an Administrator record if found, no new Administrator record should be created.
-        raise UserAdminConflictError(user_id=user_id)
-    n = AdministratorSchema(user_id=user_id, is_super_admin=False)
+    n = AdministratorSchema(
+        user_id=user_id,
+        is_super_admin=False,
+        created_by=created_by,
+        updated_by=created_by,
+    )
     session.add(n)
-    await session.flush()
-    await session.refresh(n)
-    log.info(f"{n.user_id} is now an Administrator.")
+    try:
+        await session.flush()
+    except IntegrityError as e:
+        if is_unique_violation(e, ADMINISTRATORS_PK):
+            raise UserAdminConflictError(user_id=user_id) from e
+        raise
+    log.info(f"{user_id} is now an Administrator.")
     return UserAdminRecord(id=n.user_id, is_super_admin=n.is_super_admin)

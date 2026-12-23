@@ -3,7 +3,7 @@ from enum import StrEnum
 
 from cachetools import TTLCache
 
-from database.models import select_active_models_for_provider
+from database.provider_models import select_active_models_for_provider
 from database.session import get_db_session_ctx
 
 

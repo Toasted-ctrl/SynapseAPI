@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.admin import authorize_admin
-from database.providers import ProviderExistsError, insert_provider_record
+from core.cache import clear_providers_cache
+from database.provider_records import ProviderConflictError, insert_provider_record
 from database.session import get_db_session
 
 from .models import ProviderCreate, ProviderRead
@@ -21,7 +22,7 @@ router = APIRouter()
     dependencies=[Depends(authorize_admin)],
 )
 async def admin_add_provider(
-    provider: ProviderCreate,
+    payload: ProviderCreate,
     session: AsyncSession = Depends(get_db_session),
 ) -> ProviderRead:
     """Add a new provider to the database.
@@ -41,16 +42,18 @@ async def admin_add_provider(
     """
     try:
         created = await insert_provider_record(
-            name=provider.name,
-            base_url=provider.base_url,
-            internal=provider.internal,
-            requires_api_key=provider.requires_api_key,
-            langchain_con=provider.langchain_con,
-            use_responses_api=provider.use_responses_api,
+            name=payload.name,
+            base_url=payload.base_url,
+            internal=payload.internal,
+            requires_api_key=payload.requires_api_key,
+            langchain_con=payload.langchain_con,
+            use_responses_api=payload.use_responses_api,
+            is_active=payload.is_active,
             session=session,
-            mac_address=provider.mac_address,
-            host=provider.host,
+            mac_address=payload.mac_address,
+            host=payload.host,
         )
-    except ProviderExistsError as e:
+    except ProviderConflictError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+    await clear_providers_cache()
     return ProviderRead(**asdict(created))

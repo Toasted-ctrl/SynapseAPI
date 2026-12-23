@@ -17,12 +17,12 @@ from core.logging import get_logger
 from core.model_types import ModelType
 from database.agent import AgentNotFoundError, get_agent_configuration
 from database.mcp_access import select_active_mcp_servers_by_user_id
-from database.models import select_provider_model_uuid_by_model_id
 from database.provider_configurations import (
     ProviderKeyConfiguration,
     ProviderKeyRegistry,
     select_all_provider_configurations,
 )
+from database.provider_models import select_provider_model_uuid_by_model_id
 from database.session import get_db_session
 from database.user import UserIdentity
 from providers.agent import (
@@ -232,7 +232,6 @@ async def conversation(
             user_vs_memories=settings.tools.user_vs_memories,
             user_vs_skills=settings.tools.user_vs_skills,
             user_id=user.user_id,
-            pr=registry,
         )
 
         _check_client_tool_names(payload=payload, tools=tools)
@@ -324,7 +323,6 @@ async def conversation_stream(
             user_vs_memories=settings.tools.user_vs_memories,
             user_vs_skills=settings.tools.user_vs_skills,
             user_id=user.user_id,
-            pr=registry,
         )
 
         _check_client_tool_names(payload=payload, tools=tools)

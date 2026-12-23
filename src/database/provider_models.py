@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.logging import get_logger
 
 from .audit import set_audit_admin
-from .providers import ProviderNotFoundError, select_provider_id_by_provider_name
+from .provider_records import ProviderNotFoundError, select_provider_id_by_provider_name
 from .schemas.provider_models import ProviderModelSchema
 from .schemas.provider_records import ProviderSchema
 
@@ -144,7 +144,7 @@ async def insert_provider_model(
         select(ProviderSchema.name).where(ProviderSchema.id == provider_id)
     )
     if provider_name is None:
-        raise ProviderNotFoundError(f"Provider with ID {provider_id} does not exist.")
+        raise ProviderNotFoundError(provider_id=provider_id)
     existing = (
         await session.execute(
             select(ProviderModelSchema).where(

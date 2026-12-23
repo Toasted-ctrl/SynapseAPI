@@ -20,22 +20,22 @@ from database.mcp_servers import (
     insert_mcp_record,
 )
 from database.model_sampling import (
-    ModelSamplingValueConflictError,
+    ModelSamplingRecordConflictError,
     insert_model_sampling_value_by_model_uuid,
-)
-from database.models import (
-    ProviderModelExistsError,
-    insert_provider_model,
 )
 from database.provider_model_pricing import (
     ModelPricingConflictError,
     insert_model_pricing_by_model_uuid,
 )
-from database.providers import (
-    ProviderExistsError,
+from database.provider_models import (
+    ProviderModelExistsError,
+    insert_provider_model,
+)
+from database.provider_records import (
+    ProviderConflictError,
     ProviderNotFoundError,
-    get_provider_record_by_name,
     insert_provider_record,
+    select_provider_record_by_name,
 )
 from database.schemas.clients import ClientSchema
 from database.schemas.provider_models import ProviderModelSchema
@@ -116,19 +116,22 @@ async def create_preconfigured_providers() -> None:
                 )
                 continue
             try:
-                await insert_provider_record(
-                    session=session,
-                    id=provider_id,
-                    name=name,
-                    langchain_con=provider.get("langchain_con"),
-                    base_url=provider.get("base_url"),
-                    internal=provider.get("internal"),
-                    requires_api_key=provider.get("requires_api_key"),
-                    use_responses_api=provider.get("use_responses_api", False),
-                    host=provider.get("host"),
-                    mac_address=provider.get("mac_address"),
-                )
-            except ProviderExistsError as e:
+                # Savepoint so an existing Provider doesn't abort the rest.
+                async with session.begin_nested():
+                    await insert_provider_record(
+                        session=session,
+                        id=provider_id,
+                        name=name,
+                        langchain_con=provider.get("langchain_con"),
+                        base_url=provider.get("base_url"),
+                        internal=provider.get("internal"),
+                        requires_api_key=provider.get("requires_api_key"),
+                        use_responses_api=provider.get("use_responses_api", False),
+                        is_active=provider.get("is_active", True),
+                        host=provider.get("host"),
+                        mac_address=provider.get("mac_address"),
+                    )
+            except ProviderConflictError as e:
                 log.info(f"{e}, skipping.")
 
 
@@ -380,7 +383,7 @@ async def create_preconfigured_models() -> None:
             for provider_name, models in providers.items():
                 if provider_name not in provider_ids:
                     try:
-                        provider = await get_provider_record_by_name(
+                        provider = await select_provider_record_by_name(
                             name=provider_name, session=session
                         )
                         provider_ids[provider_name] = provider.id
@@ -488,14 +491,16 @@ async def create_preconfigured_model_pricing() -> None:
                         log.warning(f"Pricing of {label} has no currency, skipping.")
                         continue
                     try:
-                        await insert_model_pricing_by_model_uuid(
-                            model_uuid=record_id,
-                            session=session,
-                            currency_code=currency,
-                            input_m_tok=_price(pricing.get("input")),
-                            cache_read_m_tok=_price(pricing.get("cached_input")),
-                            output_m_tok=_price(pricing.get("output")),
-                        )
+                        # Savepoint so existing pricing doesn't abort the rest.
+                        async with session.begin_nested():
+                            await insert_model_pricing_by_model_uuid(
+                                model_uuid=record_id,
+                                session=session,
+                                currency_code=currency,
+                                input_m_tok=_price(pricing.get("input")),
+                                cache_read_m_tok=_price(pricing.get("cached_input")),
+                                output_m_tok=_price(pricing.get("output")),
+                            )
                     except ModelPricingConflictError as e:
                         log.info(f"{e}, skipping.")
 
@@ -571,11 +576,13 @@ async def create_preconfigured_model_sampling() -> None:
                         if name in ambiguous:
                             continue
                         try:
-                            await insert_model_sampling_value_by_model_uuid(
-                                model_id=record_id,
-                                session=session,
-                                name=name,
-                                is_supported=is_supported,
-                            )
-                        except ModelSamplingValueConflictError as e:
+                            # Savepoint so an existing value doesn't abort the rest.
+                            async with session.begin_nested():
+                                await insert_model_sampling_value_by_model_uuid(
+                                    model_id=record_id,
+                                    session=session,
+                                    name=name,
+                                    is_supported=is_supported,
+                                )
+                        except ModelSamplingRecordConflictError as e:
                             log.info(f"{e}, skipping.")

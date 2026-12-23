@@ -146,7 +146,9 @@ class TestInsertUserSkill:
             mock_get_vs_settings.assert_awaited_once_with(
                 session=session, scope="user_vs_skills"
             )
-            mock_get_providers.assert_awaited_once_with(session=session)
+            mock_get_providers.assert_awaited_once_with(
+                session=session, include_inactive=True
+            )
             mock_get_vs.assert_called_once()
             mock_save_docs.assert_called_once()
 

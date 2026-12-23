@@ -9,12 +9,12 @@ from auth.user import authenticate_user
 from core.logging import get_logger
 from core.model_types import ModelType
 from database.agent import AgentNotFoundError, get_decision_agent_configuration
-from database.models import select_provider_model_uuid_by_model_id
 from database.provider_configurations import (
     ProviderKeyConfiguration,
     ProviderKeyRegistry,
     select_all_provider_configurations,
 )
+from database.provider_models import select_provider_model_uuid_by_model_id
 from database.session import get_db_session
 from database.user import UserIdentity
 from providers.melious.system_one import get_decision

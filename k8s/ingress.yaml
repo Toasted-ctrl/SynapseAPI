@@ -1,8 +1,8 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: artificial-intelligence-api-ingress
-  namespace: artificial-intelligence-api
+  name: synapse-api-ingress
+  namespace: synapse-api
   annotations:
     # nginx annotations required so CLI LLM streams don't end prematurely.
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
@@ -11,13 +11,13 @@ metadata:
 spec:
   ingressClassName: nginx
   rules:
-    - host: ai-api.k8s.internal
+    - host: synapse-api.k8s.internal
       http:
         paths:
           - path: /
             pathType: Prefix
             backend:
               service:
-                name: artificial-intelligence-api-service
+                name: synapse-api-service
                 port:
                   number: 80

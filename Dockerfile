@@ -24,5 +24,6 @@ RUN find /code/app -type f -name "*.py" -exec chmod 644 {} \;
 # Setting src as pythonpath
 ENV PYTHONPATH=/code/app
 
-# Command to run the app
-CMD ["uv", "run", "--frozen", "python", "-m", "app.main"]
+# Run the app from the virtual environment directly. "uv run" needs a writable cache
+# directory, which fails in k8s with a read-only root filesystem.
+CMD ["/code/.venv/bin/python", "-m", "app.main"]

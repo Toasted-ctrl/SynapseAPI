@@ -1,9 +1,16 @@
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from fastapi_cache.backends.redis import RedisBackend
 from starlette.requests import Request
 
-from core.cache import cache_key_builder
+from core import cache
+from core.cache import (
+    PROVIDERS_CACHE_NAMESPACE,
+    cache_key_builder,
+    clear_providers_cache,
+)
 from security.hmac import hash_hmac
 
 HMAC_KEY = b"test-hmac-key"
@@ -12,11 +19,10 @@ PREFIX = "test-prefix"
 
 @pytest.fixture(autouse=True)
 def patch_deps(monkeypatch):
-    """Patches the HMAC key and the FastAPICache prefix."""
+    """Patches the HMAC key."""
     monkeypatch.setattr(
         "core.cache.config", SimpleNamespace(BLIND_INDEX_HMAC_KEY=HMAC_KEY)
     )
-    monkeypatch.setattr("core.cache.FastAPICache.get_prefix", lambda: PREFIX)
 
 
 def make_request(path="/v1/providers/models/sampling", query=b"", api_key=None):
@@ -36,11 +42,11 @@ def endpoint():
     pass
 
 
-def build(request, user=None, func=endpoint):
+def build(request, user=None, func=endpoint, namespace=""):
     """Calls the builder the same way fastapi-cache does."""
     return cache_key_builder(
         func,
-        "",
+        f"{PREFIX}:{namespace}",
         request=request,
         response=None,
         args=(),
@@ -135,3 +141,56 @@ class TestCacheKeyBuilder:
 
         request = make_request()
         assert build(request) != build(request, func=other_endpoint)
+
+    def test_namespace_follows_prefix(self):
+        """Test that a namespace sits between prefix and function, so that
+        FastAPICache.clear(namespace=...) matches the key."""
+        key = build(make_request(), namespace=PROVIDERS_CACHE_NAMESPACE)
+        assert key.startswith(f"{PREFIX}:{PROVIDERS_CACHE_NAMESPACE}:endpoint:")
+
+
+def fake_backend(monkeypatch, keys):
+    """Patches FastAPICache with a Redis backend whose SCAN yields keys."""
+
+    async def scan_iter(match, count):
+        for key in keys:
+            yield key
+
+    redis = SimpleNamespace(
+        scan_iter=MagicMock(side_effect=scan_iter), delete=AsyncMock()
+    )
+    monkeypatch.setattr(
+        cache.FastAPICache, "get_backend", lambda: RedisBackend(redis=redis)
+    )
+    monkeypatch.setattr(cache.FastAPICache, "get_prefix", lambda: PREFIX)
+    return redis
+
+
+@pytest.mark.asyncio
+class TestClearProvidersCache:
+    async def test_scans_and_deletes_providers_namespace(self, monkeypatch):
+        """Test that keys under the providers namespace are found with SCAN and
+        deleted."""
+        redis = fake_backend(monkeypatch, keys=[b"k1", b"k2"])
+
+        await clear_providers_cache()
+
+        redis.scan_iter.assert_called_once_with(
+            match=f"{PREFIX}:{PROVIDERS_CACHE_NAMESPACE}:*", count=500
+        )
+        redis.delete.assert_awaited_once_with(b"k1", b"k2")
+
+    async def test_no_keys_skips_delete(self, monkeypatch):
+        """Test that DEL isn't sent without keys, as Redis rejects an empty DEL."""
+        redis = fake_backend(monkeypatch, keys=[])
+
+        await clear_providers_cache()
+
+        redis.delete.assert_not_called()
+
+    async def test_clear_failure_is_not_raised(self, monkeypatch):
+        """Test that a cache error doesn't fail the Admin's change."""
+        redis = fake_backend(monkeypatch, keys=[b"k1"])
+        redis.delete.side_effect = ConnectionError("Redis down")
+
+        await clear_providers_cache()

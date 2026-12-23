@@ -5,14 +5,14 @@ from fastapi_cache.decorator import cache
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.user import authenticate_user
-from core.cache import cache_key_builder
+from core.cache import PROVIDERS_CACHE_NAMESPACE, cache_key_builder
 from core.logging import get_logger
 from database.model_sampling import select_model_sampling_values_by_model_uuid
-from database.models import (
+from database.provider_models import (
     ProviderModelNotFoundError,
     select_provider_model_uuid_by_model_id,
 )
-from database.providers import ProviderNotFoundError
+from database.provider_records import ProviderNotFoundError
 from database.session import get_db_session
 from database.user import UserIdentity
 from providers.models import get_all_models
@@ -31,7 +31,7 @@ router = APIRouter()
     response_model=ProviderModelsRead,
     description="Returns a list of available models, divided by Provider and model expertise.",
 )
-@cache(expire=1800, key_builder=cache_key_builder)
+@cache(expire=1800, key_builder=cache_key_builder, namespace=PROVIDERS_CACHE_NAMESPACE)
 async def get_models(
     request: Request,
     response: Response,
@@ -53,7 +53,7 @@ async def get_models(
     description="Returns a dictionary of support model sampling settings.",
     response_model=ModelSamplingRead,
 )
-@cache(expire=1800, key_builder=cache_key_builder)
+@cache(expire=1800, key_builder=cache_key_builder, namespace=PROVIDERS_CACHE_NAMESPACE)
 async def get_model_sampling(
     request: Request,
     response: Response,

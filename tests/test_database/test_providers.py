@@ -2,18 +2,26 @@ import uuid
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from db_helpers import make_session, params, row
+from db_helpers import (
+    FOREIGN_KEY_VIOLATION,
+    integrity_error,
+    make_session,
+    params,
+    row,
+)
+from sqlalchemy.exc import IntegrityError
 
-from database.providers import (
+from database.provider_records import (
     NoProvidersFoundError,
-    ProviderExistsError,
+    ProviderConflictError,
     ProviderNotFoundError,
     ProviderRecord,
     delete_provider_record_by_id,
-    get_all_provider_records,
-    get_provider_record_by_name,
     insert_provider_record,
+    select_all_provider_records,
     select_provider_id_by_provider_name,
+    select_provider_record_by_name,
+    update_provider_record,
 )
 from database.schemas.provider_records import ProviderSchema
 from providers.dataclasses import LangChainCon
@@ -26,6 +34,7 @@ def _provider_row(
     id=None,
     host=None,
     mac_address=None,
+    is_active=True,
     **extra,
 ):
     return row(
@@ -36,6 +45,7 @@ def _provider_row(
         requires_api_key=not internal if requires_api_key is None else requires_api_key,
         langchain_con="ChatOllama" if internal else "ChatOpenAI",
         use_responses_api=extra.pop("use_responses_api", False),
+        is_active=is_active,
         mac_address=mac_address,
         host=host,
         **extra,
@@ -57,7 +67,7 @@ class TestInsertProviderRecord:
 
     async def test_inserts_new_provider_record_successfully(self):
         """Test that a new provider record is inserted and returned correctly."""
-        session = make_session(execute=[None])
+        session = make_session()
 
         result = await insert_provider_record(session=session, **self.KWARGS)
 
@@ -70,10 +80,10 @@ class TestInsertProviderRecord:
         assert added.requires_api_key is True
         assert added.langchain_con == "ChatOpenAI"
         assert added.mac_address == "AA:BB:CC:DD:EE:FF"
+        assert added.is_active is True
 
-        # Verify flush and refresh were called
+        # Verify flush was called
         session.flush.assert_awaited_once()
-        session.refresh.assert_awaited_once()
 
         # Verify the returned ProviderRecord dataclass
         assert isinstance(result, ProviderRecord)
@@ -83,33 +93,64 @@ class TestInsertProviderRecord:
         assert result.requires_api_key is True
         assert result.langchain_con == "ChatOpenAI"
         assert result.mac_address == "AA:BB:CC:DD:EE:FF"
+        assert result.is_active is True
+
+    async def test_stamps_created_by_and_updated_by(self):
+        """The UPDATE audit trigger does not fire on INSERT, so both are set directly."""
+        admin_id = uuid.uuid4()
+        session = make_session()
+
+        await insert_provider_record(
+            session=session, created_by=admin_id, **self.KWARGS
+        )
+
+        [added] = session.added
+        assert added.created_by == admin_id
+        assert added.updated_by == admin_id
 
     async def test_raises_error_when_provider_record_exists(self):
-        """Test that ProviderExistsError is raised when a duplicate provider record exists."""
-        # Create a custom row with all matching attributes
-        existing = row(
-            id=uuid.uuid4(),
-            name="TestProvider",
-            base_url="http://test-provider.com",
-            internal=False,
-            requires_api_key=True,
-            langchain_con="ChatOpenAI",
-            mac_address="AA:BB:CC:DD:EE:FF",
-        )
-        session = make_session(execute=[existing])
+        """Test that ProviderConflictError is raised when a duplicate provider record exists."""
+        session = make_session()
+        session.flush = AsyncMock(side_effect=integrity_error())
 
-        with pytest.raises(ProviderExistsError) as exc:
+        with pytest.raises(ProviderConflictError) as exc:
             await insert_provider_record(session=session, **self.KWARGS)
 
-        assert "conflicts with existing Provider 'TestProvider'" in str(exc.value)
-        # Verify the provider record was NOT added to the session
-        assert len(session.added) == 0
+        assert "name 'TestProvider'" in str(exc.value)
+        session.flush.assert_awaited_once()
+
+    async def test_performs_no_existence_check_before_insert(self):
+        session = make_session()
+
+        await insert_provider_record(session=session, **self.KWARGS)
+
+        session.execute.assert_not_awaited()
+
+    async def test_non_unique_integrity_error_propagates(self):
+        session = make_session()
+        session.flush = AsyncMock(
+            side_effect=integrity_error(sqlstate=FOREIGN_KEY_VIOLATION)
+        )
+
+        with pytest.raises(IntegrityError):
+            await insert_provider_record(session=session, **self.KWARGS)
+
+    async def test_inserts_inactive_provider(self):
+        session = make_session()
+
+        result = await insert_provider_record(
+            session=session, is_active=False, **self.KWARGS
+        )
+
+        [added] = session.added
+        assert added.is_active is False
+        assert result.is_active is False
 
     async def test_inserts_provider_record_without_mac_address(self):
         """Test that a provider record can be inserted without a MAC address."""
         kwargs = {k: v for k, v in self.KWARGS.items() if k != "mac_address"}
         kwargs["mac_address"] = None
-        session = make_session(execute=[None])
+        session = make_session()
 
         result = await insert_provider_record(session=session, **kwargs)
 
@@ -125,7 +166,7 @@ class TestInsertProviderRecord:
             "requires_api_key": False,
             "langchain_con": LangChainCon.OLLAMA,
         }
-        session = make_session(execute=[None])
+        session = make_session()
 
         result = await insert_provider_record(session=session, **kwargs)
 
@@ -138,9 +179,7 @@ class TestInsertProviderRecord:
 
     async def test_different_provider_records_can_exist(self):
         """Test that provider records with different attributes can both exist."""
-        # The check will look for a provider record with the NEW provider record's attributes
-        # Since no existing record matches all attributes, it should return None (no match)
-        session = make_session(execute=[None])
+        session = make_session()
 
         await insert_provider_record(
             session=session,
@@ -155,42 +194,22 @@ class TestInsertProviderRecord:
         assert added.internal is False
         assert added.requires_api_key is True
 
-    async def test_duplicate_check_matches_on_name_base_url_and_mac_address(self):
-        session = make_session(execute=[None])
-
-        await insert_provider_record(session=session, **self.KWARGS)
-
-        checked = params(session.execute.await_args)
-        assert "TestProvider" in checked
-        assert "http://test-provider.com" in checked
-        assert "AA:BB:CC:DD:EE:FF" in checked
-
-    async def test_duplicate_check_skips_mac_address_when_none(self):
-        session = make_session(execute=[None])
-
-        await insert_provider_record(
-            session=session, **{**self.KWARGS, "mac_address": None}
-        )
-
-        assert None not in params(session.execute.await_args)
-
     async def test_same_name_with_different_attributes_raises_error(self):
         """Names are unique, so a different base_url does not make it a new provider."""
-        existing = _provider_row(id=uuid.uuid4(), name="TestProvider", internal=False)
-        session = make_session(execute=[existing])
+        session = make_session()
+        session.flush = AsyncMock(side_effect=integrity_error())
 
-        with pytest.raises(ProviderExistsError) as exc:
+        with pytest.raises(ProviderConflictError) as exc:
             await insert_provider_record(
                 session=session,
                 **{**self.KWARGS, "base_url": "http://somewhere-else.com"},
             )
 
-        assert "conflicts with existing Provider 'TestProvider'" in str(exc.value)
-        assert len(session.added) == 0
+        assert "name 'TestProvider'" in str(exc.value)
 
     async def test_uses_given_id(self):
         provider_id = uuid.uuid4()
-        session = make_session(execute=[None])
+        session = make_session()
 
         result = await insert_provider_record(
             session=session, id=provider_id, **self.KWARGS
@@ -199,17 +218,16 @@ class TestInsertProviderRecord:
         [added] = session.added
         assert added.id == provider_id
         assert result.id == provider_id
-        assert provider_id in params(session.execute.await_args)
 
     async def test_generates_id_when_none_given(self):
-        session = make_session(execute=[None])
+        session = make_session()
 
         result = await insert_provider_record(session=session, **self.KWARGS)
 
         assert isinstance(result.id, uuid.UUID)
 
     async def test_stores_host(self):
-        session = make_session(execute=[None])
+        session = make_session()
 
         result = await insert_provider_record(
             session=session, host="mlai01", **self.KWARGS
@@ -218,6 +236,114 @@ class TestInsertProviderRecord:
         [added] = session.added
         assert added.host == "mlai01"
         assert result.host == "mlai01"
+
+
+@pytest.mark.asyncio
+class TestUpdateProviderRecord:
+    """Tests for the update_provider_record function."""
+
+    async def test_updates_given_fields(self):
+        p = _provider_row(name="OpenAI", internal=False)
+        session = make_session(execute=[p, None])
+
+        result = await update_provider_record(
+            session=session,
+            id=p.id,
+            base_url="https://api.openai.example/v1",
+            use_responses_api=True,
+            is_active=False,
+        )
+
+        assert p.base_url == "https://api.openai.example/v1"
+        assert p.use_responses_api is True
+        assert p.is_active is False
+        assert isinstance(result, ProviderRecord)
+        assert result.id == p.id
+        assert result.name == "OpenAI"
+        assert result.base_url == "https://api.openai.example/v1"
+        assert result.use_responses_api is True
+        assert result.is_active is False
+        session.flush.assert_awaited_once()
+
+    async def test_leaves_omitted_fields_unchanged(self):
+        p = _provider_row(name="OpenAI", internal=False, use_responses_api=True)
+        session = make_session(execute=[p, None])
+
+        await update_provider_record(session=session, id=p.id, is_active=False)
+
+        assert p.base_url == "http://openai"
+        assert p.use_responses_api is True
+        assert p.is_active is False
+
+    async def test_filters_on_provider_record_id(self):
+        p = _provider_row()
+        session = make_session(execute=[p, None])
+
+        await update_provider_record(session=session, id=p.id, is_active=False)
+
+        assert params(session.execute.await_args_list[0]) == [p.id]
+
+    async def test_records_updating_admin(self):
+        admin_id = uuid.uuid4()
+        p = _provider_row()
+        session = make_session(execute=[p, None])
+
+        await update_provider_record(
+            session=session, id=p.id, is_active=False, updated_by=admin_id
+        )
+
+        # The audit trigger copies this setting into updated_by.
+        assert params(session.execute.await_args) == [
+            "app.admin_id",
+            str(admin_id),
+            True,
+        ]
+
+    async def test_marks_system_change_without_admin(self):
+        p = _provider_row()
+        session = make_session(execute=[p, None])
+
+        await update_provider_record(session=session, id=p.id, is_active=False)
+
+        assert params(session.execute.await_args) == ["app.admin_id", "", True]
+
+    async def test_raises_when_not_found(self):
+        provider_id = uuid.uuid4()
+        session = make_session(execute=[None])
+
+        with pytest.raises(ProviderNotFoundError) as exc:
+            await update_provider_record(
+                session=session, id=provider_id, is_active=False
+            )
+
+        assert str(provider_id) in str(exc.value)
+        session.flush.assert_not_awaited()
+
+    async def test_raises_conflict_when_base_url_taken(self):
+        p = _provider_row()
+        session = make_session(execute=[p, None])
+        session.flush = AsyncMock(side_effect=integrity_error())
+
+        with pytest.raises(ProviderConflictError) as exc:
+            await update_provider_record(
+                session=session, id=p.id, base_url="http://taken.example"
+            )
+
+        assert str(exc.value) == (
+            "Provider with base URL 'http://taken.example' already exists"
+        )
+
+    async def test_non_unique_integrity_error_propagates(self):
+        p = _provider_row()
+        session = make_session(execute=[p, None])
+        session.flush = AsyncMock(
+            side_effect=integrity_error(sqlstate=FOREIGN_KEY_VIOLATION)
+        )
+
+        with pytest.raises(IntegrityError):
+            await update_provider_record(
+                session=session, id=p.id, base_url="http://new.example"
+            )
 
 
 @pytest.mark.asyncio
@@ -245,7 +371,7 @@ class TestDeleteProviderRecordById:
         with pytest.raises(ProviderNotFoundError) as exc:
             await delete_provider_record_by_id(id=provider_id, session=session)
 
-        assert f"ProviderRecord with ID {provider_id} does not exist." in str(exc.value)
+        assert f"Unable to find Provider with ID {provider_id}" in str(exc.value)
         session.delete.assert_not_called()
 
     async def test_filters_on_provider_record_id(self):
@@ -274,8 +400,8 @@ class TestDeleteProviderRecordById:
 
 
 @pytest.mark.asyncio
-class TestGetAllProviderRecords:
-    """Tests for the get_all_provider_records function."""
+class TestSelectAllProviderRecords:
+    """Tests for the select_all_provider_records function."""
 
     async def test_returns_all_provider_records(self):
         """Test that all provider records are returned as ProviderRecord dataclass instances."""
@@ -290,7 +416,7 @@ class TestGetAllProviderRecords:
         session = MagicMock()
         session.execute = AsyncMock(side_effect=mock_execute)
 
-        result = await get_all_provider_records(session=session)
+        result = await select_all_provider_records(session=session)
 
         assert len(result) == 2
         assert all(isinstance(r, ProviderRecord) for r in result)
@@ -316,7 +442,7 @@ class TestGetAllProviderRecords:
         session = MagicMock()
         session.execute = AsyncMock(side_effect=mock_execute)
 
-        result = await get_all_provider_records(session=session)
+        result = await select_all_provider_records(session=session)
 
         assert len(result) == 1
         record = result[0]
@@ -341,7 +467,7 @@ class TestGetAllProviderRecords:
         session.execute = AsyncMock(side_effect=mock_execute)
 
         with pytest.raises(NoProvidersFoundError):
-            await get_all_provider_records(session=session)
+            await select_all_provider_records(session=session)
 
     async def test_returns_single_provider_record(self):
         """Test that a single provider record is returned correctly."""
@@ -355,7 +481,7 @@ class TestGetAllProviderRecords:
         session = MagicMock()
         session.execute = AsyncMock(side_effect=mock_execute)
 
-        result = await get_all_provider_records(session=session)
+        result = await select_all_provider_records(session=session)
 
         assert len(result) == 1
         assert result[0].name == "SoloProvider"
@@ -373,16 +499,12 @@ class TestGetAllProviderRecords:
         session.execute = AsyncMock(side_effect=mock_execute)
 
         with pytest.raises(NoProvidersFoundError):
-            await get_all_provider_records(session=session)
+            await select_all_provider_records(session=session)
 
 
 @pytest.mark.asyncio
 class TestNoProvidersFoundError:
     """Tests for the NoProvidersFoundError exception."""
-
-    async def test_is_value_error_subclass(self):
-        """Test that NoProvidersFoundError is a subclass of ValueError."""
-        assert issubclass(NoProvidersFoundError, ValueError)
 
     async def test_can_be_raised_with_default_message(self):
         """Test that NoProvidersFoundError can be raised with the default message."""
@@ -390,7 +512,7 @@ class TestNoProvidersFoundError:
             raise NoProvidersFoundError()
 
         assert isinstance(exc.value, NoProvidersFoundError)
-        assert isinstance(exc.value, ValueError)
+        assert str(exc.value) == "No Provider records found in the database."
 
     async def test_can_be_raised_with_custom_message(self):
         """Test that NoProvidersFoundError can be raised with a custom message."""
@@ -402,12 +524,12 @@ class TestNoProvidersFoundError:
 
 
 @pytest.mark.asyncio
-class TestGetProviderRecordByName:
+class TestSelectProviderRecordByName:
     async def test_returns_provider(self):
         provider = _provider_row(name="Anthropic", internal=False, host=None)
         session = make_session(execute=[provider])
 
-        result = await get_provider_record_by_name(name="Anthropic", session=session)
+        result = await select_provider_record_by_name(name="Anthropic", session=session)
 
         assert isinstance(result, ProviderRecord)
         assert result.id == provider.id
@@ -417,8 +539,8 @@ class TestGetProviderRecordByName:
     async def test_raises_when_not_found(self):
         session = make_session(execute=[None])
 
-        with pytest.raises(ProviderNotFoundError, match="'Grok / xAI' does not exist"):
-            await get_provider_record_by_name(name="Grok / xAI", session=session)
+        with pytest.raises(ProviderNotFoundError, match="Grok / xAI"):
+            await select_provider_record_by_name(name="Grok / xAI", session=session)
 
 
 @pytest.mark.asyncio

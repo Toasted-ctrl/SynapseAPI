@@ -6,8 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.admin import authorize_admin
 from core.model_types import ModelType
-from database.models import select_provider_models
 from database.provider_model_pricing import select_model_pricing_by_model_uuids
+from database.provider_models import select_provider_models
 from database.session import get_db_session
 
 from .models import ProviderModelListRead, ProviderModelPricing, ProviderModelRead

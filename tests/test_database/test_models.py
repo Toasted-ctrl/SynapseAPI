@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from db_helpers import make_session, params, row
 
-from database.models import (
+from database.provider_models import (
     ProviderModelExistsError,
     ProviderModelNotFoundError,
     ProviderModelRecord,
@@ -16,7 +16,7 @@ from database.models import (
     select_provider_models,
     update_provider_model,
 )
-from database.providers import ProviderNotFoundError
+from database.provider_records import ProviderNotFoundError
 from database.schemas.provider_models import ProviderModelSchema
 
 pytestmark = pytest.mark.asyncio

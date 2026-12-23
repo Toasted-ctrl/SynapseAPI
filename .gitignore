@@ -17,6 +17,7 @@ configure_init_mcps.json
 # k8s manifests
 secrets.yaml
 deployment.yaml
+ingress-external.yaml
 
 # TODO:
 todo.md

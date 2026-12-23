@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.admin import UserAdminRecord, authorize_admin
+from core.cache import clear_providers_cache
 from database.provider_configurations import select_all_provider_configurations
 from database.provider_keys import (
     AIProviderKeyConflictError,
@@ -35,7 +36,9 @@ async def admin_get_provider_keys(
     Providers without an unexpired key are included with the key fields set to
     None. The encrypted key itself is never returned.
     """
-    registry = await select_all_provider_configurations(session=session)
+    registry = await select_all_provider_configurations(
+        session=session, include_inactive=True
+    )
     return ProviderKeyStatusListRead(
         providers=[
             ProviderKeyStatusRead(
@@ -84,7 +87,9 @@ async def admin_add_provider_key(
         HTTPException 400: If the Provider does not require an API key.
         HTTPException 409: If the Provider already has an unexpired key.
     """
-    registry = await select_all_provider_configurations(session=session)
+    registry = await select_all_provider_configurations(
+        session=session, include_inactive=True
+    )
     provider = next((p for p in registry if p.id == key.provider_id), None)
     if provider is None:
         raise HTTPException(
@@ -106,6 +111,7 @@ async def admin_add_provider_key(
         )
     except AIProviderKeyConflictError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+    await clear_providers_cache()
     return ProviderKeyRead(
         provider_id=created.provider_id,
         provider_name=provider.name,

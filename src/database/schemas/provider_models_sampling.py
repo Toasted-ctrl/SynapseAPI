@@ -20,7 +20,9 @@ from .base import Base
 class ProviderModelSamplingSchema(Base):
     __tablename__ = "provider_models_sampling"
 
-    model_id: Mapped[uuid.UUID] = mapped_column(UUID, primary_key=True)
+    model_id: Mapped[uuid.UUID] = mapped_column(
+        UUID, ForeignKey("provider_models.id", ondelete="CASCADE"), primary_key=True
+    )
 
     name: Mapped[str] = mapped_column(String(100), primary_key=True)
 

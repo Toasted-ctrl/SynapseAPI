@@ -103,48 +103,55 @@ class ProviderKeyRegistry:
 
 async def select_all_provider_configurations(
     session: AsyncSession,
+    include_inactive: bool = False,
 ) -> ProviderKeyRegistry:
-    """Fetches every Provider record joined with its unexpired Provider key.
+    """Fetches every active Provider record joined with its unexpired Provider key.
 
     Providers without an unexpired key are still included, with all api_key_*
     fields set to None. The expiry filter sits in the join condition (not a
     WHERE clause) so the outer join keeps those Providers.
+
+    Inactive Providers are left out unless include_inactive is True. Pass it where a
+    disabled Provider must stay reachable: Admin endpoints, and backend-only uses
+    such as the vector store's embedding Provider.
 
     Inserting a key refuses a second unexpired key for the same Provider, but if
     several exist anyway, the one expiring last is used.
 
     Args:
         session: The async database session
+        include_inactive: Also include Providers whose is_active is False
 
     Returns:
         A ProviderKeyRegistry with one ProviderKeyConfiguration per Provider
     """
     now = datetime.now(UTC).replace(tzinfo=None)
-    rows = (
-        await session.execute(
-            select(
-                ProviderSchema.id,
-                ProviderSchema.name,
-                ProviderSchema.base_url,
-                ProviderSchema.langchain_con,
-                ProviderSchema.internal,
-                ProviderSchema.requires_api_key,
-                ProviderSchema.use_responses_api,
-                ProviderKeySchema.id.label("api_key_id"),
-                ProviderKeySchema.encrypted_api_key,
-                ProviderKeySchema.api_key_short,
-                ProviderKeySchema.expires_at,
-            )
-            .outerjoin(
-                ProviderKeySchema,
-                and_(
-                    ProviderKeySchema.provider_id == ProviderSchema.id,
-                    ProviderKeySchema.expires_at > now,
-                ),
-            )
-            .order_by(ProviderSchema.name, ProviderKeySchema.expires_at.desc())
+    stmt = (
+        select(
+            ProviderSchema.id,
+            ProviderSchema.name,
+            ProviderSchema.base_url,
+            ProviderSchema.langchain_con,
+            ProviderSchema.internal,
+            ProviderSchema.requires_api_key,
+            ProviderSchema.use_responses_api,
+            ProviderKeySchema.id.label("api_key_id"),
+            ProviderKeySchema.encrypted_api_key,
+            ProviderKeySchema.api_key_short,
+            ProviderKeySchema.expires_at,
         )
-    ).all()
+        .outerjoin(
+            ProviderKeySchema,
+            and_(
+                ProviderKeySchema.provider_id == ProviderSchema.id,
+                ProviderKeySchema.expires_at > now,
+            ),
+        )
+        .order_by(ProviderSchema.name, ProviderKeySchema.expires_at.desc())
+    )
+    if not include_inactive:
+        stmt = stmt.where(ProviderSchema.is_active)
+    rows = (await session.execute(stmt)).all()
 
     configs: dict[UUID, ProviderKeyConfiguration] = {}
     for r in rows:

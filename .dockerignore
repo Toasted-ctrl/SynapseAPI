@@ -53,15 +53,8 @@ test
 *.spec.*
 
 # ---- Init files ----
-init
-init.py
-configure_init_clients_example.json*
-configure_init_providers_example.json*
-configure_init_vs_example.json*
-configure_init_vs_collections_example.json*
-configure_init_clients.json*
-configure_init_providers.json*
-configure_init_vs.json*
-configure_init_vs_collections.json*
-preconfigurations.py
-create_tables.py
+# Patterns are relative to the repository root. The init files are only run
+# locally, and the configure_init_*.json files contain secrets.
+src/init
+src/init.py
+**/configure_init_*.json*
