@@ -82,8 +82,9 @@ Every provider listed here has been tested and verified with a personally obtain
 - Melious
 - MiniMax
 - Mistral
-- Ollama (self-hosted)
+- Ollama (self-hosted, no key needed)
 - OpenAI
+- Subquadratic
 - Z.ai
 
 ## Tech Stack
