@@ -3,11 +3,11 @@
     "configured": false,
     "users": [
         {
+            "client_id": "UUID for the client",
+            "person_id": "UUID for the person",
             "first_name": "user first name",
             "last_name": "user last name",
-            "hmac": "user hmac",
             "api_key": "user api key",
-            "require_external_id": false,
             "require_jwt": false,
             "owner_email": "user email",
             "client_type": "user_cli",
@@ -16,13 +16,12 @@
     ],
     "applications": [
         {
-            "hmac": "application hmac",
+            "id": "UUID for the client",
             "api_key": "application api key",
-            "require_external_id": true,
             "require_jwt": true,
             "owner_email": "application owner email",
-            "client_type": "web_app",
-            "client_name": "application name"
+            "client_name": "application name",
+            "redirect_uri": "application redirect uri"
         }
     ]
 }

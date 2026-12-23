@@ -17,7 +17,7 @@
 > One self-hostable API for many LLM providers, with agents, memory, RAG and tools built in.
 
 > [!NOTE]
-> This document was last reviewed on 2026-12-20.
+> This document was last reviewed on 2026-12-23.
 
 SynapseAPI is a lightweight gateway that sits between your apps and the LLM providers you use. Your apps talk to a single, unified API, and SynapseAPI handles the rest: authentication, provider keys, agents, tool use, and retrieval over your own documents. It is designed to run comfortably on low-end, self-hosted hardware.
 
@@ -103,23 +103,8 @@ Every provider listed here has been tested and verified with a personally obtain
 | Docker      | Container image                           |
 | Kubernetes  | Deployment (with Keel for auto-updates)   |
 
-## Quickstart
-This gets a local development server running. You will need Python 3.14, [uv](https://docs.astral.sh/uv/), and running PostgreSQL, Redis 6+ and Qdrant instances. If you don't have them yet, [SETUP.md](SETUP.md#3-run-the-required-services) shows how to start all three with Docker in under a minute. See [SETUP.md](SETUP.md) for full configuration and Kubernetes deployment.
-
-```bash
-git clone https://github.com/Toasted-ctrl/SynapseAPI.git
-cd SynapseAPI
-cp .env.example .env    # fill in your database, Redis, and secret values
-uv sync
-uv run src/init.py      # create tables and preconfigured data
-uv run src/main.py      # serves on http://localhost:8000
-```
-
-Check that it is running:
-
-```bash
-curl http://localhost:8000/api/v1/status
-```
+## Getting Started
+SynapseAPI needs some configuration before it can answer its first request: a PostgreSQL database, Redis, encryption keys, a client, a provider, and a spend limit. [SETUP.md](SETUP.md) walks through all of it, for local development and for Kubernetes.
 
 ## Usage Example
 Send a prompt to a model. Every request needs an `X-API-Key` header. Clients of type `web_app` also send the session cookie they receive after a Google login:
@@ -130,7 +115,7 @@ curl -X POST http://localhost:8000/api/v1/inference/conversation \
   -H "X-API-Key: <your-api-key>" \
   -d '{
         "prompt": "Explain what a synapse is in one sentence.",
-        "model": { "provider": "anthropic", "name": "<model-name>" }
+        "model": { "provider": "Anthropic", "name": "<model-name>" }
       }'
 ```
 
