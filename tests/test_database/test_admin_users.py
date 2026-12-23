@@ -1,9 +1,19 @@
 import uuid
+from unittest.mock import AsyncMock
 
 import pytest
-from db_helpers import make_session, params, row
+from db_helpers import (
+    FOREIGN_KEY_VIOLATION,
+    UNIQUE_VIOLATION,
+    integrity_error,
+    make_session,
+    params,
+    row,
+)
+from sqlalchemy.exc import IntegrityError
 
 from database.administrators import (
+    ADMINISTRATORS_PK,
     NoAdminError,
     UserAdminConflictError,
     UserAdminRecord,
@@ -79,32 +89,42 @@ class TestSelectUserAdminRecordByUserId:
 class TestInsertUserAdminRecord:
     """Tests for the insert_user_admin_record database function."""
 
-    async def test_raises_when_user_is_already_admin(self):
-        """Test that UserAdminConflictError is raised when the user is already an admin."""
+    async def test_raises_conflict_when_user_is_already_admin(self):
+        """Test that a duplicate primary key raises UserAdminConflictError."""
         user_id = uuid.uuid4()
-        session = make_session(execute=[make_admin(user_id, is_super_admin=True)])
+        session = make_session()
+        session.flush = AsyncMock(
+            side_effect=integrity_error(UNIQUE_VIOLATION, constraint=ADMINISTRATORS_PK)
+        )
 
         with pytest.raises(UserAdminConflictError) as exc_info:
             await insert_user_admin_record(user_id=user_id, session=session)
 
         assert f"User {user_id} is already an Administrator" in str(exc_info.value)
         assert exc_info.value.user_id == user_id
+        assert isinstance(exc_info.value.__cause__, IntegrityError)
 
-    async def test_does_not_write_when_user_is_already_admin(self):
-        """Test that no row is added or flushed for an existing admin."""
+    @pytest.mark.parametrize(
+        ("sqlstate", "constraint"),
+        [
+            (UNIQUE_VIOLATION, "other_key"),
+            (FOREIGN_KEY_VIOLATION, "administrators_user_id_fkey"),
+        ],
+    )
+    async def test_reraises_other_integrity_errors(self, sqlstate, constraint):
+        """Test that other integrity violations, e.g. an unknown User, are re-raised."""
+        session = make_session()
+        session.flush = AsyncMock(
+            side_effect=integrity_error(sqlstate, constraint=constraint)
+        )
+
+        with pytest.raises(IntegrityError):
+            await insert_user_admin_record(user_id=uuid.uuid4(), session=session)
+
+    async def test_adds_admin_row_in_single_roundtrip(self):
+        """Test that the new row is flushed without a prior lookup or a refresh."""
         user_id = uuid.uuid4()
-        session = make_session(execute=[make_admin(user_id)])
-
-        with pytest.raises(UserAdminConflictError):
-            await insert_user_admin_record(user_id=user_id, session=session)
-
-        session.add.assert_not_called()
-        session.flush.assert_not_awaited()
-
-    async def test_adds_admin_row_when_user_is_not_admin(self):
-        """Test that a new AdministratorSchema row is added and flushed for a new admin."""
-        user_id = uuid.uuid4()
-        session = make_session(execute=[None])
+        session = make_session()
 
         await insert_user_admin_record(user_id=user_id, session=session)
 
@@ -113,23 +133,36 @@ class TestInsertUserAdminRecord:
         assert isinstance(new_admin, AdministratorSchema)
         assert new_admin.user_id == user_id
         session.flush.assert_awaited_once()
+        session.execute.assert_not_awaited()
+        session.refresh.assert_not_awaited()
 
     async def test_new_admin_is_not_super_admin(self):
         """Test that a newly added admin gets is_super_admin=False."""
         user_id = uuid.uuid4()
-        session = make_session(execute=[None])
+        session = make_session()
 
         result = await insert_user_admin_record(user_id=user_id, session=session)
 
         assert session.added[0].is_super_admin is False
         assert result == UserAdminRecord(id=user_id, is_super_admin=False)
 
-    async def test_looks_up_existing_admin_by_user_id(self):
-        """Test that the existence check filters on user_id."""
-        user_id = uuid.uuid4()
-        session = make_session(execute=[None])
+    async def test_stores_created_by_in_both_audit_columns(self):
+        """Test that created_by is stored in both created_by and updated_by."""
+        admin_id = uuid.uuid4()
+        session = make_session()
 
-        await insert_user_admin_record(user_id=user_id, session=session)
+        await insert_user_admin_record(
+            user_id=uuid.uuid4(), session=session, created_by=admin_id
+        )
 
-        query_params = params(session.execute.await_args)
-        assert user_id in query_params
+        assert session.added[0].created_by == admin_id
+        assert session.added[0].updated_by == admin_id
+
+    async def test_created_by_defaults_to_none(self):
+        """Test that the audit columns are None for system-initiated changes."""
+        session = make_session()
+
+        await insert_user_admin_record(user_id=uuid.uuid4(), session=session)
+
+        assert session.added[0].created_by is None
+        assert session.added[0].updated_by is None

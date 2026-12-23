@@ -2,6 +2,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from fastapi_cache.backends.redis import RedisBackend
 from starlette.requests import Request
 
 from core import cache
@@ -159,7 +160,7 @@ def fake_backend(monkeypatch, keys):
         scan_iter=MagicMock(side_effect=scan_iter), delete=AsyncMock()
     )
     monkeypatch.setattr(
-        cache.FastAPICache, "get_backend", lambda: SimpleNamespace(redis=redis)
+        cache.FastAPICache, "get_backend", lambda: RedisBackend(redis=redis)
     )
     monkeypatch.setattr(cache.FastAPICache, "get_prefix", lambda: PREFIX)
     return redis

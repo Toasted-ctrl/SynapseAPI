@@ -4,6 +4,7 @@ from urllib.parse import urlencode
 
 from fastapi import Request, Response
 from fastapi_cache import FastAPICache
+from fastapi_cache.backends.redis import RedisBackend
 
 from core.config import config
 from core.logging import get_logger
@@ -49,7 +50,7 @@ def cache_key_builder(
 
     cache_key = f"{namespace}:{func.__name__}:{api_key}:{user_id}:{path}?{query}"
 
-    log.debug(f"Full cache key: '{cache_key}'")
+    log.debug(f"Full cache key: '{cache_key}'.")
 
     # TODO: Now the entries are hashed. Do we also need to hash encrypt the output?
 
@@ -71,7 +72,10 @@ async def clear_providers_cache() -> None:
     """
     pattern = f"{FastAPICache.get_prefix()}:{PROVIDERS_CACHE_NAMESPACE}:*"
     try:
-        redis = FastAPICache.get_backend().redis
+        backend = FastAPICache.get_backend()
+        if not isinstance(backend, RedisBackend):
+            raise TypeError(f"Expected RedisBackend, got {type(backend).__name__}")
+        redis = backend.redis
         keys = [key async for key in redis.scan_iter(match=pattern, count=500)]
         if keys:
             await redis.delete(*keys)
