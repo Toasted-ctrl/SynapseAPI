@@ -8,8 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.logging import get_logger
 from providers.dataclasses import LangChainCon
 
-from .audit import set_audit_admin
-from .integrity import is_unique_violation
+from ._audit import set_audit_admin
+from ._integrity import is_unique_violation
 from .schemas.provider_records import ProviderSchema
 
 log = get_logger()

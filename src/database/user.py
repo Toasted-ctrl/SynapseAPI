@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.config import config
 from core.logging import get_logger
 from database.client import ClientType
-from database.integrity import is_unique_violation
+from database._integrity import is_unique_violation
 from database.schemas.clients import ClientSchema
 from database.schemas.user_person import PersonSchema, UserSchema
 from security.encryption import decrypt

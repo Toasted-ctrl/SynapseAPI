@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
 
-from .integrity import is_unique_violation
+from ._integrity import is_unique_violation
 from .schemas.administrators import AdministratorSchema
 
 log = get_logger()

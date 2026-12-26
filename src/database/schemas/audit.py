@@ -1,7 +1,7 @@
 from sqlalchemy import DDL, FromClause, Table, event
 
 # Transaction-local Postgres setting holding the ID of the Admin making changes.
-# Set it with database.audit.set_audit_admin before flushing an update.
+# Set it with database._audit.set_audit_admin before flushing an update.
 AUDIT_ADMIN_SETTING = "app.admin_id"
 
 # Shared trigger function: stamps every UPDATE with the time, the database role, and

@@ -9,7 +9,7 @@ from core.logging import get_logger
 
 from .agent import AgentConfigurationLimited
 from .agent_ownership import ensure_agent_owned_by_user
-from .integrity import is_unique_violation
+from ._integrity import is_unique_violation
 from .schemas.agent_configurations import AgentConfigurationSchema
 from .schemas.agent_sharing import AgentSharingSchema
 from .user import ensure_user_exists

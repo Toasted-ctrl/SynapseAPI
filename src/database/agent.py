@@ -18,7 +18,7 @@ from api.v1.playground.models import (
 from core.logging import get_logger
 from security.encryption import decrypt, encrypt
 
-from .integrity import is_unique_violation
+from ._integrity import is_unique_violation
 from .mcp_servers import select_active_mcps_by_mcp_ids
 from .schemas.agent_configurations import AgentConfigurationSchema
 from .schemas.agent_sharing import AgentSharingSchema

@@ -9,7 +9,7 @@ from core.logging import get_logger
 from database.vector_store import VectorStoreConfig, select_vector_store_config_by_scope
 from vs.delete_document import delete_document_from_qdrant_by_user_document_id
 
-from .integrity import is_unique_violation
+from ._integrity import is_unique_violation
 from .schemas.user_documents import UserDocumentSchema
 
 log = get_logger()

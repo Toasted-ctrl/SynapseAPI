@@ -14,7 +14,7 @@ from sqlalchemy.dialects.postgresql.asyncpg import (
 )
 from sqlalchemy.exc import IntegrityError
 
-from database.integrity import is_unique_violation
+from database._integrity import is_unique_violation
 
 UQ = "uq_some_table_col"
 

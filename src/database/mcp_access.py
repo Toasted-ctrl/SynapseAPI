@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.logging import get_logger
 
 from .administrators import NoAdminError, select_user_admin_record_by_user_id
-from .integrity import is_unique_violation
+from ._integrity import is_unique_violation
 from .schemas.mcp_access import MCPAccessSchema
 from .schemas.mcp_servers import MCPServerSchema
 

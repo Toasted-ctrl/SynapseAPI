@@ -49,7 +49,7 @@ class AdministratorSchema(Base):
     )
 
     # Set on insert by the service layer; on update by the audit trigger, from the
-    # Admin given to database.audit.set_audit_admin. NULL for system changes or
+    # Admin given to database._audit.set_audit_admin. NULL for system changes or
     # changes made directly in the database.
     updated_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID,
