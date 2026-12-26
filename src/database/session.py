@@ -13,6 +13,8 @@ async_engine = create_async_engine(
     config.ASYNC_PG_DB_URL,
     pool_size=10,
     max_overflow=20,
+    pool_timeout=10,
+    pool_recycle=1800,
     pool_pre_ping=True,
     echo=False,
 )
