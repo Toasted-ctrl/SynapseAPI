@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 import init.preconfigurations as pre
-from database.client import ClientType
+from database.client import ClientConflictError, ClientType
 from database.model_sampling import ModelSamplingRecordConflictError
 from database.provider_model_pricing import ModelPricingConflictError
 from database.provider_models import ProviderModelExistsError
@@ -117,6 +117,22 @@ class TestCreatePreconfiguredProviders:
 
         await pre.create_preconfigured_providers()
 
+        assert seed.session.begin_nested.call_count == 2
+
+
+@pytest.mark.asyncio
+class TestCreatePreconfiguredApplicationClients:
+    async def test_existing_client_does_not_abort_the_rest(self, seed, monkeypatch):
+        clients = [
+            {"id": str(uuid.uuid4()), "client_name": name} for name in ("A", "B")
+        ]
+        seed.set_data({"applications": clients})
+        insert = AsyncMock(side_effect=[ClientConflictError(client_name="A"), None])
+        monkeypatch.setattr(pre, "insert_client_record", insert)
+
+        await pre.create_preconfigured_application_clients()
+
+        assert insert.await_count == 2
         assert seed.session.begin_nested.call_count == 2
 
 

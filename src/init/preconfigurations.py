@@ -9,7 +9,7 @@ from core.config import config
 from core.logging import get_logger
 from core.model_types import ModelType
 from database.client import (
-    ClientRecordAlreadyExistsError,
+    ClientConflictError,
     ClientRecordInsert,
     ClientType,
     insert_client_record,
@@ -217,8 +217,10 @@ async def create_preconfigured_application_clients() -> None:
                 redirect_uri=client.get("redirect_uri"),
             )
             try:
-                await insert_client_record(session=session, record=client_record)
-            except ClientRecordAlreadyExistsError as e:
+                # Savepoint so an existing Client doesn't abort the rest.
+                async with session.begin_nested():
+                    await insert_client_record(session=session, record=client_record)
+            except ClientConflictError as e:
                 log.info(f"{e}, skipping.")
 
 

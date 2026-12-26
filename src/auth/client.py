@@ -7,7 +7,7 @@ from database.client import (
     ClientIdentity,
     DeactivatedClientError,
     InvalidKeyError,
-    select_client_identity_from_api_key,
+    select_client_identity_by_api_key,
 )
 from database.session import get_db_session
 
@@ -29,7 +29,7 @@ async def authenticate_client(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing API Key"
         )
     try:
-        c: ClientIdentity = await select_client_identity_from_api_key(
+        c: ClientIdentity = await select_client_identity_by_api_key(
             session=session, api_key=api_key
         )
     except InvalidKeyError as e:
