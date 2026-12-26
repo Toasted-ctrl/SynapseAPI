@@ -11,11 +11,12 @@ from core.config import config
 from core.logging import get_logger
 from database.client import (
     ClientIdentity,
+    ClientNotFoundError,
     ClientType,
     DeactivatedClientError,
     InvalidKeyError,
-    select_client_identity_from_api_key,
-    select_client_identity_from_client_id,
+    select_client_identity_by_api_key,
+    select_client_identity_by_client_id,
 )
 from database.session import get_db_session
 from database.user_sessions import insert_session
@@ -60,7 +61,7 @@ async def google_login(
     # We'll want to change that and make it more clear in the schema.
 
     try:
-        client: ClientIdentity = await select_client_identity_from_api_key(
+        client: ClientIdentity = await select_client_identity_by_api_key(
             api_key=application_id, session=session
         )
     except InvalidKeyError as e:
@@ -147,10 +148,10 @@ async def google_callback(
         )
 
     try:
-        client: ClientIdentity = await select_client_identity_from_client_id(
+        client: ClientIdentity = await select_client_identity_by_client_id(
             session=session, client_id=uuid.UUID(raw_client_id)
         )
-    except LookupError:
+    except ClientNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Client ID"
         )

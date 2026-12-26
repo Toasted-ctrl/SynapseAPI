@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from db_helpers import (
     FOREIGN_KEY_VIOLATION,
+    RESTRICT_VIOLATION,
     integrity_error,
     make_session,
     params,
@@ -14,12 +15,12 @@ from sqlalchemy.exc import IntegrityError
 from database.provider_records import (
     NoProvidersFoundError,
     ProviderConflictError,
+    ProviderInUseError,
     ProviderNotFoundError,
     ProviderRecord,
     delete_provider_record_by_id,
     insert_provider_record,
     select_all_provider_records,
-    select_provider_id_by_provider_name,
     select_provider_record_by_name,
     update_provider_record,
 )
@@ -398,6 +399,17 @@ class TestDeleteProviderRecordById:
         assert result.name == "Target"
         session.delete.assert_called_once_with(target_provider)
 
+    @pytest.mark.parametrize("sqlstate", [FOREIGN_KEY_VIOLATION, RESTRICT_VIOLATION])
+    async def test_raises_in_use_when_provider_has_models(self, sqlstate):
+        provider = _provider_row(id=uuid.uuid4(), name="Anthropic")
+        session = make_session(execute=[provider])
+        session.flush.side_effect = integrity_error(sqlstate=sqlstate)
+
+        with pytest.raises(ProviderInUseError, match="'Anthropic' has models") as exc:
+            await delete_provider_record_by_id(id=provider.id, session=session)
+
+        assert exc.value.id == provider.id
+
 
 @pytest.mark.asyncio
 class TestSelectAllProviderRecords:
@@ -541,23 +553,3 @@ class TestSelectProviderRecordByName:
 
         with pytest.raises(ProviderNotFoundError, match="Grok / xAI"):
             await select_provider_record_by_name(name="Grok / xAI", session=session)
-
-
-@pytest.mark.asyncio
-class TestSelectProviderIdByProviderName:
-    async def test_returns_provider_id(self):
-        provider_id = uuid.uuid4()
-        session = make_session(execute=[provider_id])
-
-        result = await select_provider_id_by_provider_name(
-            session=session, name="Anthropic"
-        )
-
-        assert result == provider_id
-        assert params(session.execute.await_args) == ["Anthropic"]
-
-    async def test_raises_when_missing(self):
-        session = make_session(execute=[None])
-
-        with pytest.raises(ProviderNotFoundError, match="Anthropic"):
-            await select_provider_id_by_provider_name(session=session, name="Anthropic")

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
 from database.provider_configurations import ProviderKeyRegistry
-from database.user_skills import SkillDescription, get_user_skill_by_skill_id
+from database.user_skills import SkillDescription, select_user_skill_by_skill_id
 from database.vector_store import VectorStoreConfig, select_vector_store_config_by_scope
 from vs.get_vs import get_vector_store
 from vs.search import search_docs_similarity
@@ -62,7 +62,7 @@ async def get_user_skill_discovery_tool(
         for document in vsr:
             doc, _ = document
             skill_id = uuid.UUID(doc.metadata.get("user-document-id"))
-            skill: SkillDescription = await get_user_skill_by_skill_id(
+            skill: SkillDescription = await select_user_skill_by_skill_id(
                 session=session, user_id=user_id, skill_id=skill_id
             )
             skills.append(skill.instructions)

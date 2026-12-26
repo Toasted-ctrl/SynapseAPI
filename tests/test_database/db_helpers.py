@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError, NoResultFound
 
 UNIQUE_VIOLATION = "23505"
 FOREIGN_KEY_VIOLATION = "23503"
+RESTRICT_VIOLATION = "23001"
 CHECK_VIOLATION = "23514"
 
 

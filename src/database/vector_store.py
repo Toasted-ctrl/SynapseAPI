@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.logging import get_logger
 from vs.get_vs import VectorStore
 
-from .integrity import is_unique_violation
+from ._integrity import is_unique_violation
 from .schemas.vector_store import VectorStoreSchema
 from .schemas.vector_store_collections import VectorStoreCollectionSchema
 

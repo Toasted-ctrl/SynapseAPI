@@ -7,7 +7,7 @@ from auth.admin import UserAdminRecord, authorize_admin
 from core.cache import clear_providers_cache
 from core.model_types import model_config
 from database.provider_model_pricing import insert_model_pricing_by_model_uuid
-from database.provider_models import ProviderModelExistsError, insert_provider_model
+from database.provider_models import ProviderModelConflictError, insert_provider_model
 from database.provider_records import ProviderNotFoundError
 from database.session import get_db_session
 
@@ -46,7 +46,7 @@ async def admin_add_model(
         )
     except ProviderNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
-    except ProviderModelExistsError as e:
+    except ProviderModelConflictError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
     await insert_model_pricing_by_model_uuid(
         model_uuid=created.id,

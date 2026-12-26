@@ -29,4 +29,4 @@ class TestInsertMessageRunContent:
         assert result == added.id
         assert isinstance(result, uuid.UUID)
         session.flush.assert_awaited_once()
-        session.refresh.assert_awaited_once_with(added)
+        session.refresh.assert_not_awaited()

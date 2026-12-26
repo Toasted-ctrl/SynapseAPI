@@ -20,6 +20,7 @@ from database.user_documents import (
     delete_user_document_by_document_id,
     insert_user_document,
     select_user_documents_by_scope,
+    update_user_document_name,
 )
 from database.vector_store import VectorStoreConfig
 
@@ -244,3 +245,33 @@ class TestDeleteUserDocumentByDocumentId:
 
         session.delete.assert_awaited_once_with(doc)
         session.execute.assert_not_awaited()
+
+
+class TestUpdateUserDocumentName:
+    async def test_raises_not_found_when_nothing_is_updated(self):
+        document_id = uuid.uuid4()
+        session = make_session(execute=[None])
+
+        with pytest.raises(UserDocumentNotFoundError) as exc:
+            await update_user_document_name(
+                session=session,
+                user_id=uuid.uuid4(),
+                document_id=document_id,
+                name="new",
+                scope="user_vs_skills",
+            )
+
+        assert exc.value.document_id == document_id
+
+    async def test_reraises_other_integrity_errors(self):
+        session = make_session()
+        session.execute.side_effect = integrity_error(constraint="other")
+
+        with pytest.raises(IntegrityError):
+            await update_user_document_name(
+                session=session,
+                user_id=uuid.uuid4(),
+                document_id=uuid.uuid4(),
+                name="new",
+                scope="user_vs_skills",
+            )

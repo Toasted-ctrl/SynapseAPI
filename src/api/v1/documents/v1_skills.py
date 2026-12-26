@@ -10,8 +10,9 @@ from database.user import UserIdentity
 from database.user_documents import UserDocumentConflictError
 from database.user_skills import (
     SkillDescription,
-    get_user_skill_by_skill_id,
+    UserSkillNotFoundError,
     insert_user_skill,
+    select_user_skill_by_skill_id,
     update_user_skill_by_skill_id,
 )
 
@@ -88,7 +89,7 @@ async def get_skill(
 ) -> SkillRead:
     try:
         if scope == "user_vs_skills":
-            skill: SkillDescription = await get_user_skill_by_skill_id(
+            skill: SkillDescription = await select_user_skill_by_skill_id(
                 session=session, user_id=user.user_id, skill_id=uuid.UUID(skill_id)
             )
         else:
@@ -104,7 +105,8 @@ async def get_skill(
             parameter_schema=skill.parameter_schema,
             is_encrypted=skill.is_encrypted,
         )
-    except ValueError as e:
+    except (UserSkillNotFoundError, ValueError) as e:
+        # ValueError: skill_id is not a valid UUID.
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Failed to fetch skill: {e!s}",
@@ -152,8 +154,14 @@ async def put_skill(
             parameter_schema=skill.parameter_schema,
             is_encrypted=skill.is_encrypted,
         )
-    except ValueError as e:
+    except HTTPException:
+        raise
+    except UserSkillNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except UserDocumentConflictError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e)

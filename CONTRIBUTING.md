@@ -75,6 +75,19 @@ Rules of thumb:
 
 Some older functions still use `get_`, `list_`, `create_`, `store_` or `post_`. New functions should follow the scheme above. Please rename older ones when you're working in that code anyway.
 
+## Internal modules
+A module whose name starts with an underscore is internal to its package: only modules in the same package, and their tests, should import it. Use this for shared helpers that support the package but aren't part of what it offers to the rest of the code.
+
+In `src/database/`, that gives three kinds of modules:
+
+| Kind                | Example                       | Imported from outside `database/`? |
+|---------------------|-------------------------------|------------------------------------|
+| Database operations | `user.py`, `agent.py`         | Yes                                |
+| Session setup       | `session.py`                  | Yes                                |
+| Internal helpers    | `_audit.py`, `_integrity.py`  | No                                 |
+
+`session.py` has no underscore because the rest of the code gets its database sessions from it.
+
 ## Module layout
 Python modules in `src/` are laid out in this order, so you know where to look for each part:
 

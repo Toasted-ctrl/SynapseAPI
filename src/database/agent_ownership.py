@@ -10,14 +10,19 @@ from .schemas.agent_configurations import AgentConfigurationSchema
 log = get_logger()
 
 
-class AgentNotFoundOrNotOwnedError(ValueError):
+class AgentNotFoundOrNotOwnedError(Exception):
     """Raised when an Agent does not exist or is not owned by the given User.
 
     This intentionally covers both cases with a single error so callers do
     not leak whether an Agent ID exists at all.
     """
 
-    pass
+    def __init__(self, agent_id: UUID, user_id: UUID):
+        self.agent_id = agent_id
+        self.user_id = user_id
+        super().__init__(
+            f"Agent {agent_id} does not exist or is not owned by User {user_id}"
+        )
 
 
 async def ensure_agent_owned_by_user(
@@ -45,6 +50,4 @@ async def ensure_agent_owned_by_user(
         )
     ).scalar_one_or_none()
     if exists is None:
-        raise AgentNotFoundOrNotOwnedError(
-            f"Agent {agent_id} does not exist or is not owned by user {user_id}"
-        )
+        raise AgentNotFoundOrNotOwnedError(agent_id=agent_id, user_id=user_id)

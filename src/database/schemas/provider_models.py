@@ -30,9 +30,10 @@ class ProviderModelSchema(Base):
         UUID, primary_key=True, default=lambda: uuid.uuid4()
     )
 
+    # RESTRICT: a Provider with models can't be deleted, only disabled.
     provider_id: Mapped[uuid.UUID] = mapped_column(
         UUID,
-        ForeignKey("provider_records.id", ondelete="CASCADE"),
+        ForeignKey("provider_records.id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )
@@ -68,7 +69,7 @@ class ProviderModelSchema(Base):
     )
 
     # Set on insert by the service layer; on update by the audit trigger, from the
-    # Admin given to database.audit.set_audit_admin. NULL for system changes or
+    # Admin given to database._audit.set_audit_admin. NULL for system changes or
     # changes made directly in the database.
     updated_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID,

@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.user import authenticate_user
 from core.logging import get_logger
-from database.agent import AgentNameTakenError, create_decision_agent_configuration
+from database.agent import AgentNameConflictError, create_decision_agent_configuration
 from database.session import get_db_session
 from database.user import UserIdentity
 
@@ -36,7 +36,7 @@ async def create_decision_agent(
         return await create_decision_agent_configuration(
             session=session, user_id=user.user_id, config=payload
         )
-    except AgentNameTakenError as e:
+    except AgentNameConflictError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
     except Exception as e:
         log.exception(e)

@@ -9,7 +9,7 @@ from core.config import config
 from core.logging import get_logger
 from core.model_types import ModelType
 from database.client import (
-    ClientRecordAlreadyExistsError,
+    ClientConflictError,
     ClientRecordInsert,
     ClientType,
     insert_client_record,
@@ -28,7 +28,7 @@ from database.provider_model_pricing import (
     insert_model_pricing_by_model_uuid,
 )
 from database.provider_models import (
-    ProviderModelExistsError,
+    ProviderModelConflictError,
     insert_provider_model,
 )
 from database.provider_records import (
@@ -217,8 +217,10 @@ async def create_preconfigured_application_clients() -> None:
                 redirect_uri=client.get("redirect_uri"),
             )
             try:
-                await insert_client_record(session=session, record=client_record)
-            except ClientRecordAlreadyExistsError as e:
+                # Savepoint so an existing Client doesn't abort the rest.
+                async with session.begin_nested():
+                    await insert_client_record(session=session, record=client_record)
+            except ClientConflictError as e:
                 log.info(f"{e}, skipping.")
 
 
@@ -405,16 +407,18 @@ async def create_preconfigured_models() -> None:
                         )
                         continue
                     try:
-                        await insert_provider_model(
-                            session=session,
-                            provider_id=provider_id,
-                            expertise=expertise,
-                            model_id=model_id,
-                            name=model.get("name") or model_id,
-                            is_active=model.get("is_active", True),
-                            id=record_id,
-                        )
-                    except ProviderModelExistsError as e:
+                        # Savepoint so an existing model doesn't abort the rest.
+                        async with session.begin_nested():
+                            await insert_provider_model(
+                                session=session,
+                                provider_id=provider_id,
+                                expertise=expertise,
+                                model_id=model_id,
+                                name=model.get("name") or model_id,
+                                is_active=model.get("is_active", True),
+                                id=record_id,
+                            )
+                    except ProviderModelConflictError as e:
                         log.info(f"{e}, skipping.")
 
 

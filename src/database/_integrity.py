@@ -1,6 +1,8 @@
 from sqlalchemy.exc import IntegrityError
 
 UNIQUE_VIOLATION = "23505"
+FOREIGN_KEY_VIOLATION = "23503"
+RESTRICT_VIOLATION = "23001"
 
 
 def _sqlstate(exc: IntegrityError) -> str | None:
@@ -46,3 +48,13 @@ def is_unique_violation(exc: IntegrityError, constraint: str | None = None) -> b
     if _sqlstate(exc) != UNIQUE_VIOLATION:
         return False
     return constraint is None or _constraint_name(exc) == constraint
+
+
+def is_foreign_key_violation(exc: IntegrityError) -> bool:
+    """Whether the IntegrityError is a Postgres foreign key violation, e.g. deleting a
+    row that other rows still reference.
+
+    A delete blocked by ON DELETE RESTRICT is reported as foreign_key_violation (23503)
+    up to Postgres 17, and as restrict_violation (23001) from Postgres 18.
+    """
+    return _sqlstate(exc) in (FOREIGN_KEY_VIOLATION, RESTRICT_VIOLATION)

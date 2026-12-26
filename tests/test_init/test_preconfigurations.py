@@ -7,10 +7,10 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 import init.preconfigurations as pre
-from database.client import ClientType
+from database.client import ClientConflictError, ClientType
 from database.model_sampling import ModelSamplingRecordConflictError
 from database.provider_model_pricing import ModelPricingConflictError
-from database.provider_models import ProviderModelExistsError
+from database.provider_models import ProviderModelConflictError
 from database.provider_records import ProviderConflictError, ProviderNotFoundError
 from init.preconfigurations import _parse_user_client_type
 
@@ -121,6 +121,22 @@ class TestCreatePreconfiguredProviders:
 
 
 @pytest.mark.asyncio
+class TestCreatePreconfiguredApplicationClients:
+    async def test_existing_client_does_not_abort_the_rest(self, seed, monkeypatch):
+        clients = [
+            {"id": str(uuid.uuid4()), "client_name": name} for name in ("A", "B")
+        ]
+        seed.set_data({"applications": clients})
+        insert = AsyncMock(side_effect=[ClientConflictError(client_name="A"), None])
+        monkeypatch.setattr(pre, "insert_client_record", insert)
+
+        await pre.create_preconfigured_application_clients()
+
+        assert insert.await_count == 2
+        assert seed.session.begin_nested.call_count == 2
+
+
+@pytest.mark.asyncio
 class TestCreatePreconfiguredModels:
     @pytest.fixture
     def db(self, seed, monkeypatch):
@@ -136,7 +152,11 @@ class TestCreatePreconfiguredModels:
         monkeypatch.setattr(pre, "select_provider_record_by_name", lookup)
         monkeypatch.setattr(pre, "insert_provider_model", insert)
         return SimpleNamespace(
-            providers=providers, lookup=lookup, insert=insert, set_data=seed.set_data
+            providers=providers,
+            lookup=lookup,
+            insert=insert,
+            set_data=seed.set_data,
+            session=seed.session,
         )
 
     async def test_inserts_every_model_on_its_provider(self, db):
@@ -257,7 +277,10 @@ class TestCreatePreconfiguredModels:
         assert [c.kwargs["model_id"] for c in db.insert.await_args_list] == ["glm-5.3"]
 
     async def test_existing_model_is_skipped(self, db):
-        db.insert.side_effect = [ProviderModelExistsError("exists"), None]
+        db.insert.side_effect = [
+            ProviderModelConflictError(model_id="a", provider_name="Melious"),
+            None,
+        ]
         db.set_data(
             {"chat_completion": {"Melious": {"a": {"name": "A"}, "b": {"name": "B"}}}}
         )
@@ -265,6 +288,7 @@ class TestCreatePreconfiguredModels:
         await pre.create_preconfigured_models()
 
         assert db.insert.await_count == 2
+        assert db.session.begin_nested.call_count == 2
 
     async def test_reads_init_provider_models_file(self, seed, monkeypatch):
         load = MagicMock(return_value={})

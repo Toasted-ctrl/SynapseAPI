@@ -9,9 +9,10 @@ from sqlalchemy.orm import aliased
 
 from core.config import config
 from core.logging import get_logger
-from database.schemas.user_person import PersonSchema
 from security.encryption import decrypt, encrypt
 from security.hmac import hash_hmac
+
+from .schemas.user_person import PersonSchema
 
 log = get_logger()
 
