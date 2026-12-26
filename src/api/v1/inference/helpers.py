@@ -14,11 +14,6 @@ from api.v1.playground.models import AgentModel, AgentTools, DecisionAgentModel
 from core.config import config
 from core.model_types import ModelType, model_config
 from database.mcp_access import select_active_mcp_servers_by_user_id
-from database.message_threads import (
-    ThreadNotFoundError,
-    insert_message_thread,
-    select_message_thread_by_thread_id,
-)
 from database.provider_configurations import (
     ProviderKeyConfiguration,
     ProviderKeyRegistry,
@@ -39,7 +34,6 @@ class ConversationSettings:
     model: AgentModel
     system_prompt: str | None
     tools: AgentTools
-    stop_sequence: list[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -123,24 +117,6 @@ async def ensure_mcp_access(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"User does not have access to MCP(s): {', '.join(denied)}",
         )
-
-
-async def resolve_thread_id(
-    session: AsyncSession,
-    user_id: UUID,
-    thread_id: UUID | None = None,
-) -> UUID:
-    """Returns thread_id if it exists for the User, creating a new thread when
-    thread_id is None. Raises a 404 if thread_id is unknown or belongs to
-    another User."""
-    if not thread_id:
-        return await insert_message_thread(session=session, user_id=user_id)
-    try:
-        return await select_message_thread_by_thread_id(
-            session=session, thread_id=thread_id, user_id=user_id
-        )
-    except ThreadNotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
 
 
 async def resolve_user_spend(session: AsyncSession, user_id: UUID) -> None:

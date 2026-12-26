@@ -71,7 +71,6 @@ class TestBuildLLM:
             temperature=0.7,
             top_p=0.9,
             top_k=5,
-            stop=None,
             max_tokens=1024,
             stream_usage=True,
         )
@@ -134,7 +133,6 @@ class TestBuildLLM:
             base_url="https://api.openai.com",
             temperature=0.8,
             top_p=0.85,
-            stop_sequences=None,
             max_completion_tokens=1024,
             stream_usage=True,
             use_responses_api=None,
@@ -233,7 +231,6 @@ class TestBuildLLM:
             temperature=0.9,
             top_p=0.95,
             top_k=10,
-            stop=None,
             max_output_tokens=1024,
         )
         mock_decrypt.assert_called_once_with("encrypted-google-key")
@@ -277,7 +274,6 @@ class TestBuildLLM:
             temperature=0.7,
             top_p=0.9,
             top_k=5,
-            stop=None,
             num_predict=1024,
         )
         # decrypt should not be called for Ollama

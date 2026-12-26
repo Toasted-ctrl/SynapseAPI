@@ -20,7 +20,6 @@ def build_llm(
     top_p: float | None,
     encrypted_api_key: str | None,
     max_output_tokens: int | None = None,
-    stop_sequence: list[str] | None = None,
     use_responses_api: bool = False,
 ) -> BaseChatModel:
     """Construct the correct LangChain chat model for the given provider.
@@ -44,7 +43,6 @@ def build_llm(
                 api_key=decrypt(encrypted_api_key),
                 top_k=top_k,
                 **common_kwargs,
-                stop=stop_sequence,
                 max_tokens=max_output_tokens,
                 stream_usage=True,
             )
@@ -54,7 +52,6 @@ def build_llm(
             return ChatOpenAI(
                 api_key=decrypt(encrypted_api_key),
                 **common_kwargs,
-                stop_sequences=stop_sequence,
                 max_completion_tokens=max_output_tokens,
                 stream_usage=True,
                 use_responses_api=True if use_responses_api else None,
@@ -72,7 +69,6 @@ def build_llm(
                 temperature=temperature,
                 top_k=top_k,
                 top_p=top_p,
-                stop=stop_sequence,
                 max_output_tokens=max_output_tokens,
             )
         case LangChainCon.OLLAMA:
@@ -81,7 +77,6 @@ def build_llm(
             return ChatOllama(
                 top_k=top_k,
                 **common_kwargs,
-                stop=stop_sequence,
                 num_predict=max_output_tokens,
             )
         case _:

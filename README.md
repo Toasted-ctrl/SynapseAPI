@@ -50,8 +50,8 @@ Every client authenticates with an API key. There are three client types:
 **Agents**
 - Create, update and delete reusable agents with their own model, sampling parameters, system prompt and tools.
 - Create, update and delete decision agents that answer a set of choice, score and noul questions about a given state, using System One models.
-- Talk to a stored conversational agent by passing its `agent_id`, or configure a model and tools inline.
-- Conversations are kept in threads, so they can be continued later.
+- Talk to a stored conversational agent by passing `agent/<agent-id>` as the model, or use a model directly with your own choice of tools.
+- Responses are stored (unless `store` is `false`), so a conversation can be continued later from any response.
 
 **Knowledge & Memory**
 - Upload your own files, skills and memories.
@@ -107,22 +107,24 @@ Every provider listed here has been tested and verified with a personally obtain
 SynapseAPI needs some configuration before it can answer its first request: a PostgreSQL database, Redis, encryption keys, a client, a provider, and a spend limit. [SETUP.md](SETUP.md) walks through all of it, for local development and for Kubernetes.
 
 ## Usage Example
-Send a prompt to a model. Every request needs an `X-API-Key` header. Clients of type `web_app` also send the session cookie they receive after a Google login:
+`POST /api/v1/responses` follows the [Open Responses](https://www.openresponses.org/specification) standard (version 2026-04-24). Send a prompt to a model:
 
 ```bash
-curl -X POST http://localhost:8000/api/v1/inference/conversation \
+curl -X POST http://localhost:8000/api/v1/responses \
   -H "Content-Type: application/json" \
   -H "X-API-Key: <your-api-key>" \
   -d '{
-        "prompt": "Explain what a synapse is in one sentence.",
-        "model": { "provider": "Anthropic", "name": "<model-name>" }
+        "model": "Anthropic/<model-name>",
+        "input": "Explain what a synapse is in one sentence."
       }'
 ```
 
-The response includes a `thread_id`. Send it back with your next request to continue the conversation. To talk to a stored agent, replace `model` with `"agent_id": "<agent-id>"`.
+Every request needs your API key, in the `X-API-Key` header or, on this endpoint, as a Bearer token. Clients of type `web_app` also send the session cookie they receive after a Google login.
 
-### Using existing tools (Open Responses)
-`POST /api/v1/responses` follows the [Open Responses](https://www.openresponses.org/specification) standard (version 2026-04-24), so clients made for it or for OpenAI's Responses API can use SynapseAPI. Set their base URL to `http://localhost:8000/api/v1` and use your API key as theirs; it is accepted as a Bearer token.
+To continue the conversation, send the `id` of the response as `previous_response_id` with your next request. To talk to a stored agent, use `"model": "agent/<agent-id>"`. Add `"stream": true` to stream the response.
+
+### Using existing tools
+Clients made for Open Responses or for OpenAI's Responses API can use SynapseAPI. Set their base URL to `http://localhost:8000/api/v1` and use your API key as theirs.
 
 ```python
 from openai import OpenAI
@@ -145,8 +147,7 @@ All endpoints are prefixed with `/api/v1`. Full interactive documentation is ava
 
 | Area         | Endpoints                                                                 | Purpose                                         |
 |--------------|---------------------------------------------------------------------------|-------------------------------------------------|
-| Inference    | `POST /inference/conversation`, `POST /inference/conversation/stream`     | Chat with a model or a stored conversational agent |
-| Inference    | `POST /responses`                                                         | Chat through the [Open Responses](https://www.openresponses.org) standard, for use with existing tools |
+| Inference    | `POST /responses`                                                         | Chat with a model or a stored conversational agent, following the [Open Responses](https://www.openresponses.org) standard |
 | Inference    | `POST /inference/decision`                                                | Get a decision from a stored decision agent     |
 | Inference    | `POST, GET /inference/translation`                                        | Translate text and list supported languages     |
 | Agents       | `GET /agents?agent_type=Conversational\|Decision`                         | List your agents of a type (default `Conversational`) |

@@ -426,7 +426,11 @@ class TestText:
         await env.create()
 
         env.insert_usage.assert_awaited_once()
-        assert env.insert_usage.await_args.kwargs["cache_read_token_count"] == 4
+        usage = env.insert_usage.await_args.kwargs
+        # Cached input tokens are priced separately, so they are not counted twice
+        assert usage["input_token_count"] == 6
+        assert usage["cache_read_token_count"] == 4
+        assert usage["output_token_count"] == 5
         env.session.commit.assert_awaited_once()
 
 

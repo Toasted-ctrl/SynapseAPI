@@ -1,6 +1,5 @@
 from uuid import UUID
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
@@ -8,10 +7,6 @@ from core.logging import get_logger
 from .schemas.message_threads import MessageThreadSchema
 
 log = get_logger()
-
-
-class ThreadNotFoundError(LookupError):
-    """Raised when a thread does not exist or is not owned by the user."""
 
 
 async def insert_message_thread(session: AsyncSession, user_id: UUID) -> UUID:
@@ -34,35 +29,3 @@ async def insert_message_thread(session: AsyncSession, user_id: UUID) -> UUID:
     await session.flush()
     log.debug(f"Created Thread ID {t.id} for User {t.user_id}.")
     return t.id
-
-
-async def select_message_thread_by_thread_id(
-    session: AsyncSession, user_id: UUID, thread_id: UUID
-) -> UUID:
-    """Confirm a thread exists and is owned by the user.
-
-    Args:
-        session: Async database session.
-        user_id: ID of the user expected to own the thread.
-        thread_id: ID of the thread to look up.
-
-    Returns:
-        The thread ID, as stored in the database.
-
-    Raises:
-        ThreadNotFoundError: The thread does not exist or belongs to another
-            user. Both cases raise the same error so callers cannot use it to
-            discover other users' thread IDs.
-    """
-    t = (
-        await session.execute(
-            select(MessageThreadSchema.id).where(
-                MessageThreadSchema.id == thread_id,
-                MessageThreadSchema.user_id == user_id,
-            )
-        )
-    ).scalar_one_or_none()
-    if t is None:
-        log.info(f"Invalid Thread ID {thread_id} for User {user_id}.")
-        raise ThreadNotFoundError("Invalid Thread ID")
-    return t

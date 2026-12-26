@@ -88,9 +88,8 @@ def _without_tool_calls(message: AIMessage) -> AIMessage:
 class OpenResponsesMiddleware(AgentMiddleware):
     """Applies the settings of one request. Must not be shared between requests.
 
-    A call of a client tool ends the run, unlike ClientToolsMiddleware, which pauses
-    it. The client continues with a new response, whose input holds the results. The
-    tools node gives every call a result, so client calls get a placeholder that is
+    A call of a client tool ends the run. The client continues with a new response,
+    whose input holds the results. The tools node gives every call a result, so client calls get a placeholder that is
     removed before the next model call, once the server tools of the same reply ran.
     """
 

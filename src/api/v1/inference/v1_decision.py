@@ -9,6 +9,7 @@ from auth.user import authenticate_user
 from core.logging import get_logger
 from core.model_types import ModelType
 from database.agent import AgentNotFoundError, get_decision_agent_configuration
+from database.message_threads import insert_message_thread
 from database.provider_configurations import (
     ProviderKeyConfiguration,
     ProviderKeyRegistry,
@@ -22,7 +23,6 @@ from providers.melious.system_one import get_decision
 from .helpers import (
     DecisionSettings,
     get_provider_configuration,
-    resolve_thread_id,
     resolve_user_spend,
 )
 from .models import DecisionCreate, DecisionRead
@@ -115,9 +115,7 @@ async def decision(
         session=session, provider_name=agent.model.provider, model_id=agent.model.name
     )
 
-    thread_id: UUID = await resolve_thread_id(
-        session=session, user_id=user.user_id, thread_id=None
-    )
+    thread_id: UUID = await insert_message_thread(session=session, user_id=user.user_id)
 
     # Melious is currently the only supported provider with System One models.
     if "melious" not in prov.base_url.lower() or prov.encrypted_api_key is None:
