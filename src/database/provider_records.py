@@ -9,7 +9,7 @@ from core.logging import get_logger
 from providers.dataclasses import LangChainCon
 
 from ._audit import set_audit_admin
-from ._integrity import is_unique_violation
+from ._integrity import is_foreign_key_violation, is_unique_violation
 from .schemas.provider_records import ProviderSchema
 
 log = get_logger()
@@ -41,6 +41,17 @@ class ProviderConflictError(Exception):
         if mac_address is not None:
             unique_fields.append(f"MAC address '{mac_address}'")
         super().__init__(f"Provider with {' or '.join(unique_fields)} already exists")
+
+
+class ProviderInUseError(Exception):
+    """Raised when a Provider can't be deleted because it still has models."""
+
+    def __init__(self, id: UUID, name: str):
+        self.id = id
+        self.name = name
+        super().__init__(
+            f"Provider '{name}' has models and can't be deleted, disable it instead"
+        )
 
 
 class ProviderNotFoundError(Exception):
@@ -246,7 +257,10 @@ async def update_provider_record(
 async def delete_provider_record_by_id(
     id: UUID, session: AsyncSession
 ) -> ProviderRecord:
-    """Deletes a ProviderRecord from the database by its ID.
+    """Deletes a ProviderRecord without models, e.g. one added by mistake, by its ID.
+
+    A Provider with models is kept: disable it instead, with update_provider_record.
+    The database enforces this.
 
     Args:
         id: The UUID of the ProviderRecord to delete.
@@ -257,6 +271,8 @@ async def delete_provider_record_by_id(
 
     Raises:
         ProviderNotFoundError: If no ProviderRecord with the given ID exists in the database.
+        ProviderInUseError: If the Provider still has models.
+        IntegrityError: Any other integrity violation, re-raised unchanged.
 
     Example:
         >>> from database.provider_records import delete_provider_record_by_id
@@ -285,6 +301,12 @@ async def delete_provider_record_by_id(
         host=exists.host,
     )
     await session.delete(exists)
+    try:
+        await session.flush()
+    except IntegrityError as e:
+        if is_foreign_key_violation(e):
+            raise ProviderInUseError(id=id, name=deleted_record.name) from e
+        raise
     log.info(f"Deleted ProviderRecord with ID {id} from database.")
     return deleted_record
 

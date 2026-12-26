@@ -1,6 +1,6 @@
 [project]
 name = "synapse-api"
-version = "0.8.34"
+version = "0.8.36"
 description = "SynapseAPI: an API that functions as a general gateway for multiple providers (e.g., Ollama, Anthropic)."
 readme = "README.md"
 requires-python = ">=3.14"
@@ -9,7 +9,7 @@ dependencies = [
     "asyncpg>=0.31.0",
     "cachetools>=7.2.0",
     "cryptography>=49.0.0",
-    "fastapi>=0.139.0",
+    "fastapi==0.168.5",
     "fastapi-cache2[redis]>=0.2.2",
     "google-auth>=2.56.2",
     "httpx2>=2.5.0",

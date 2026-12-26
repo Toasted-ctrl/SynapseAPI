@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from db_helpers import (
     FOREIGN_KEY_VIOLATION,
+    RESTRICT_VIOLATION,
     integrity_error,
     make_session,
     params,
@@ -14,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from database.provider_records import (
     NoProvidersFoundError,
     ProviderConflictError,
+    ProviderInUseError,
     ProviderNotFoundError,
     ProviderRecord,
     delete_provider_record_by_id,
@@ -396,6 +398,17 @@ class TestDeleteProviderRecordById:
         assert result.id == target_id
         assert result.name == "Target"
         session.delete.assert_called_once_with(target_provider)
+
+    @pytest.mark.parametrize("sqlstate", [FOREIGN_KEY_VIOLATION, RESTRICT_VIOLATION])
+    async def test_raises_in_use_when_provider_has_models(self, sqlstate):
+        provider = _provider_row(id=uuid.uuid4(), name="Anthropic")
+        session = make_session(execute=[provider])
+        session.flush.side_effect = integrity_error(sqlstate=sqlstate)
+
+        with pytest.raises(ProviderInUseError, match="'Anthropic' has models") as exc:
+            await delete_provider_record_by_id(id=provider.id, session=session)
+
+        assert exc.value.id == provider.id
 
 
 @pytest.mark.asyncio

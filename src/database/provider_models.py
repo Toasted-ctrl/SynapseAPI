@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.logging import get_logger
 
 from ._audit import set_audit_admin
-from ._integrity import is_unique_violation
+from ._integrity import is_foreign_key_violation, is_unique_violation
 from .provider_records import ProviderNotFoundError
 from .schemas.provider_models import ProviderModelSchema
 from .schemas.provider_records import ProviderSchema
@@ -30,6 +30,19 @@ class ProviderModelConflictError(Exception):
         if id is not None:
             message += f" or Provider model with ID '{id}'"
         super().__init__(f"{message} already exists")
+
+
+class ProviderModelInUseError(Exception):
+    """Raised when a ProviderModel can't be deleted because it has been used."""
+
+    def __init__(self, id: UUID, model_id: str, provider_name: str):
+        self.id = id
+        self.model_id = model_id
+        self.provider_name = provider_name
+        super().__init__(
+            f"Model '{model_id}' for Provider '{provider_name}' has been used and "
+            "can't be deleted, disable it instead"
+        )
 
 
 class ProviderModelNotFoundError(Exception):
@@ -268,15 +281,29 @@ async def update_provider_model(
 
 
 async def delete_provider_model(session: AsyncSession, id: UUID) -> ProviderModelRecord:
-    """Removes a model from a Provider.
+    """Removes a model that was never used, e.g. one added by mistake, along with its
+    pricing and sampling values.
+
+    A model with usage is kept for financial records: disable it instead, with
+    update_provider_model. The database enforces this.
 
     Raises:
         ProviderModelNotFoundError: If no ProviderModel with this ID exists.
+        ProviderModelInUseError: If the model has been used.
+        IntegrityError: Any other integrity violation, re-raised unchanged.
     """
     model, provider_name = await _select_model_with_provider_name_by_id(session, id)
     record = _to_record(model, provider_name)
     await session.delete(model)
-    log.info(f"Model '{model.model_id}' deleted for Provider '{provider_name}'.")
+    try:
+        await session.flush()
+    except IntegrityError as e:
+        if is_foreign_key_violation(e):
+            raise ProviderModelInUseError(
+                id=id, model_id=record.model_id, provider_name=provider_name
+            ) from e
+        raise
+    log.info(f"Model '{record.model_id}' deleted for Provider '{provider_name}'.")
     return record
 
 

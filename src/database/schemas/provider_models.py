@@ -30,9 +30,10 @@ class ProviderModelSchema(Base):
         UUID, primary_key=True, default=lambda: uuid.uuid4()
     )
 
+    # RESTRICT: a Provider with models can't be deleted, only disabled.
     provider_id: Mapped[uuid.UUID] = mapped_column(
         UUID,
-        ForeignKey("provider_records.id", ondelete="CASCADE"),
+        ForeignKey("provider_records.id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )

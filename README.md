@@ -142,8 +142,8 @@ All endpoints are prefixed with `/api/v1`. Full interactive documentation is ava
 | Providers    | `GET /providers/models`, `GET /providers/models/sampling`, `GET /providers/configuration` | Available models and provider setup |
 | Tools        | `GET /tools/mcp`                                                          | Active MCP servers you have access to (Admins: all) |
 | Health       | `GET /root`, `GET /status`                                                | Service info and health check                   |
-| Admin        | `GET, POST /admin/models`, `PATCH, DELETE /admin/models/{id}`             | List, allow, enable/disable or remove models per Provider (Admin only) |
-| Admin        | `GET, POST, DELETE /admin/providers`, `PATCH /admin/providers/{provider_id}` | List, register, update (base URL, Responses API, enable/disable) or remove providers (Admin only) |
+| Admin        | `GET, POST /admin/models`, `PATCH, DELETE /admin/models/{id}`             | List, allow, enable/disable or remove (if never used) models per Provider (Admin only) |
+| Admin        | `GET, POST, DELETE /admin/providers`, `PATCH /admin/providers/{provider_id}` | List, register, update (base URL, Responses API, enable/disable) or remove (if without models) providers (Admin only) |
 | Admin        | `GET, POST /admin/providers/keys`                                         | View provider API key status, or add a key to a provider (Admin only) |
 | Admin        | `GET, POST, DELETE /admin/tools/mcp`, `PATCH /admin/tools/mcp/{mcp_id}`   | List (including disabled), register, update or remove MCP servers (Admin only) |
 | Admin        | `GET /admin/tools/mcp-access/{mcp_id}`, `POST, DELETE /admin/tools/mcp-access` | List, grant or revoke users' access to an MCP server (Admin only) |

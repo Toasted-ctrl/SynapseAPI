@@ -4,7 +4,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from db_helpers import (
+    CHECK_VIOLATION,
     FOREIGN_KEY_VIOLATION,
+    RESTRICT_VIOLATION,
     integrity_error,
     make_session,
     params,
@@ -15,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 
 from database.provider_models import (
     ProviderModelConflictError,
+    ProviderModelInUseError,
     ProviderModelNotFoundError,
     ProviderModelRecord,
     delete_provider_model,
@@ -311,6 +314,25 @@ class TestDeleteProviderModel:
             await delete_provider_model(session=session, id=uuid.uuid4())
 
         session.delete.assert_not_awaited()
+
+    @pytest.mark.parametrize("sqlstate", [FOREIGN_KEY_VIOLATION, RESTRICT_VIOLATION])
+    async def test_raises_in_use_when_model_has_usage(self, sqlstate):
+        m = _model_row()
+        session = _execute_returning(one_or_none=(m, "Anthropic"))
+        session.flush.side_effect = integrity_error(sqlstate=sqlstate)
+
+        with pytest.raises(ProviderModelInUseError, match="disable it instead") as exc:
+            await delete_provider_model(session=session, id=m.id)
+
+        assert exc.value.id == m.id
+        assert exc.value.model_id == m.model_id
+
+    async def test_reraises_other_integrity_errors(self):
+        session = _execute_returning(one_or_none=(_model_row(), "Anthropic"))
+        session.flush.side_effect = integrity_error(sqlstate=CHECK_VIOLATION)
+
+        with pytest.raises(IntegrityError):
+            await delete_provider_model(session=session, id=uuid.uuid4())
 
 
 class TestSelectProviderModelUuidByModelId:

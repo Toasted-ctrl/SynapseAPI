@@ -2,7 +2,16 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import UUID, DateTime, Integer, Numeric, String, func, text
+from sqlalchemy import (
+    UUID,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base
@@ -17,7 +26,11 @@ class MessageRunUsageSchema(Base):
 
     user_id: Mapped[uuid.UUID] = mapped_column(UUID, nullable=False)
 
-    model_uuid: Mapped[uuid.UUID] = mapped_column(UUID, nullable=False)
+    # RESTRICT: a model with usage can't be deleted, only disabled, so spend can always
+    # be traced to its model and Provider.
+    model_uuid: Mapped[uuid.UUID] = mapped_column(
+        UUID, ForeignKey("provider_models.id", ondelete="RESTRICT"), nullable=False
+    )
 
     input_token_count: Mapped[int] = mapped_column(Integer, nullable=True)
 

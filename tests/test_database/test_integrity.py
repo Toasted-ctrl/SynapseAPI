@@ -5,6 +5,7 @@ import pytest
 from db_helpers import (
     CHECK_VIOLATION,
     FOREIGN_KEY_VIOLATION,
+    RESTRICT_VIOLATION,
     UNIQUE_VIOLATION,
     integrity_error,
 )
@@ -14,7 +15,9 @@ from sqlalchemy.dialects.postgresql.asyncpg import (
 )
 from sqlalchemy.exc import IntegrityError
 
-from database._integrity import is_unique_violation
+from database._integrity import is_foreign_key_violation, is_unique_violation
+from database.schemas.message_run_usage import MessageRunUsageSchema
+from database.schemas.provider_models import ProviderModelSchema
 
 UQ = "uq_some_table_col"
 
@@ -87,3 +90,33 @@ class TestIsUniqueViolation:
         exc = IntegrityError("STATEMENT", {}, Exception("integrity violation"))
 
         assert is_unique_violation(exc) is False
+
+
+class TestIsForeignKeyViolation:
+    @pytest.mark.parametrize(
+        ("sqlstate", "expected"),
+        [
+            (FOREIGN_KEY_VIOLATION, True),
+            (RESTRICT_VIOLATION, True),
+            (UNIQUE_VIOLATION, False),
+            (CHECK_VIOLATION, False),
+        ],
+    )
+    def test_real_sqlalchemy_asyncpg_errors(self, sqlstate, expected):
+        exc = sqlalchemy_asyncpg_error(sqlstate, "some_constraint")
+
+        assert is_foreign_key_violation(exc) is expected
+
+
+class TestFinancialRecordsAreProtected:
+    @pytest.mark.parametrize(
+        "column",
+        [
+            MessageRunUsageSchema.__table__.c.model_uuid,
+            ProviderModelSchema.__table__.c.provider_id,
+        ],
+    )
+    def test_referenced_rows_cannot_be_deleted(self, column):
+        [foreign_key] = column.foreign_keys
+
+        assert foreign_key.ondelete == "RESTRICT"
