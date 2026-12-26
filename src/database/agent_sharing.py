@@ -7,9 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.v1.playground.models import AgentType
 from core.logging import get_logger
 
+from ._integrity import is_unique_violation
 from .agent import AgentConfigurationLimited
 from .agent_ownership import ensure_agent_owned_by_user
-from ._integrity import is_unique_violation
 from .schemas.agent_configurations import AgentConfigurationSchema
 from .schemas.agent_sharing import AgentSharingSchema
 from .user import ensure_user_exists
@@ -147,5 +147,5 @@ async def select_agents_shared_with_user(
         query = query.where(AgentConfigurationSchema.agent_type == agent_type)
     query = query.order_by(AgentConfigurationSchema.name)
     agents = (await session.execute(query)).all()
-    log.debug(f"Found {len(agents)} agents shared with user '{user_id}'")
+    log.debug(f"Found {len(agents)} agents shared with user '{user_id}'.")
     return [AgentConfigurationLimited(id=agent.id, name=agent.name) for agent in agents]

@@ -26,7 +26,7 @@ pytestmark = pytest.mark.asyncio
 
 
 def _agent_row(owner_user_id: uuid.UUID, agent_id: uuid.UUID = None):
-    """Helper to create an AgentConfigT row."""
+    """Helper to create an AgentConfigurationSchema row."""
     return row(
         id=agent_id or uuid.uuid4(),
         owner_user_id=owner_user_id,

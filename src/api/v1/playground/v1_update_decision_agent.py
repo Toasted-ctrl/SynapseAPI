@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.user import authenticate_user
 from database.agent import (
-    AgentNameTakenError,
+    AgentNameConflictError,
     AgentNotFoundError,
     update_decision_agent_configuration,
 )
@@ -33,7 +33,7 @@ async def update_decision_agent(
         return await update_decision_agent_configuration(
             session=session, user_id=user.user_id, agent_id=agent_id, config=payload
         )
-    except AgentNameTakenError as e:
+    except AgentNameConflictError as e:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Unable to update decision agent '{agent_id}': {e!s}",

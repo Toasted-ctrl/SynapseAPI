@@ -26,7 +26,8 @@ from .schemas.agent_sharing import AgentSharingSchema
 log = get_logger()
 
 
-# Each configuration minus COLUMN_FIELDS is stored as JSON in AgentConfigT.settings, so:
+# Each configuration minus COLUMN_FIELDS is stored as JSON in
+# AgentConfigurationSchema.settings, so:
 # New fields must have a default so rows stored before the field existed still validate.
 # Breaking changes (renames, removals, changed meaning) bump the type's settings version
 # and get an upgrade step in _upgrade_settings.
@@ -37,21 +38,36 @@ DECISION_SETTINGS_VERSION = 1
 
 NAME_UNIQUE_CONSTRAINT = "uq_agent_configs_owner_name"
 
-# Fields stored in their own AgentConfigT columns rather than in settings.
-# description is stored encrypted in AgentConfigT.description.
+# Fields stored in their own AgentConfigurationSchema columns rather than in settings.
+# description is stored encrypted in AgentConfigurationSchema.description.
 COLUMN_FIELDS = {"name", "description"}
 
 
-class AgentNotFoundError(ValueError):
+class AgentNotFoundError(Exception):
     """The agent does not exist or is not owned by the user."""
 
+    def __init__(self, agent_id: UUID):
+        self.agent_id = agent_id
+        super().__init__(f"Unable to locate Agent with ID {agent_id}")
 
-class AgentNameTakenError(ValueError):
+
+class AgentNameConflictError(Exception):
     """The user already has an agent with this name."""
 
+    def __init__(self, agent_name: str, user_id: UUID):
+        self.agent_name = agent_name
+        self.user_id = user_id
+        super().__init__(f"Agent with name '{agent_name}' already exists")
 
-class AgentReferenceError(ValueError):
+
+class AgentReferenceError(Exception):
     """The configuration references a record (e.g. an MCP server) that does not exist."""
+
+
+@dataclass(frozen=True)
+class AgentConfigurationLimited:
+    id: UUID
+    name: str
 
 
 def _upgrade_settings(settings: dict[str, Any], current_version: int) -> dict[str, Any]:
@@ -68,7 +84,8 @@ def _upgrade_settings(settings: dict[str, Any], current_version: int) -> dict[st
 
 
 def _to_settings(config: BaseModel, version: int) -> dict[str, Any]:
-    """Serialises and encrypts a configuration to the JSON stored in AgentConfigT.settings."""
+    """Serialises and encrypts a configuration to the JSON stored in
+    AgentConfigurationSchema.settings."""
     settings_dict = {
         "version": version,
         **config.model_dump(mode="json", exclude=COLUMN_FIELDS),
@@ -88,7 +105,7 @@ def _decrypt_description(encrypted_description: str | None) -> str | None:
 def _row_fields(
     agent: AgentConfigurationSchema, current_version: int
 ) -> dict[str, Any]:
-    """The decrypted settings and column fields of an AgentConfigT row."""
+    """The decrypted settings and column fields of an AgentConfigurationSchema row."""
     return {
         **_upgrade_settings(agent.settings, current_version),
         "id": agent.id,
@@ -100,7 +117,8 @@ def _row_fields(
 def _to_configuration(
     agent: AgentConfigurationSchema, is_encrypted: bool = False
 ) -> AgentConfigurationRead:
-    """Converts an AgentConfigT row to an AgentConfigurationRead, with optional encryption flag."""
+    """Converts an AgentConfigurationSchema row to an AgentConfigurationRead, with
+    optional encryption flag."""
     return AgentConfigurationRead.model_validate(
         {
             **_row_fields(agent, CURRENT_SETTINGS_VERSION),
@@ -112,7 +130,7 @@ def _to_configuration(
 def _to_decision_configuration(
     agent: AgentConfigurationSchema,
 ) -> DecisionAgentConfigurationRead:
-    """Converts an AgentConfigT row to a DecisionAgentConfigurationRead."""
+    """Converts an AgentConfigurationSchema row to a DecisionAgentConfigurationRead."""
     return DecisionAgentConfigurationRead.model_validate(
         _row_fields(agent, DECISION_SETTINGS_VERSION)
     )
@@ -135,14 +153,14 @@ async def _validate_references(
         )
 
 
-async def _flush_or_name_taken(session: AsyncSession, name: str) -> None:
+async def _flush_or_name_taken(session: AsyncSession, name: str, user_id: UUID) -> None:
     """Flushes, turning a unique name violation (e.g. from a concurrent request that
-    passed _ensure_name_available at the same time) into AgentNameTakenError."""
+    passed _ensure_name_available at the same time) into AgentNameConflictError."""
     try:
         await session.flush()
     except IntegrityError as e:
         if is_unique_violation(e, NAME_UNIQUE_CONSTRAINT):
-            raise AgentNameTakenError(f"An agent named '{name}' already exists") from e
+            raise AgentNameConflictError(agent_name=name, user_id=user_id) from e
         raise
 
 
@@ -174,9 +192,9 @@ async def _get_agent_row(
     )
     if not agent:
         log.debug(
-            f"Could not locate '{agent_type}' agent with id '{agent_id}' for user '{user_id}'"
+            f"Could not locate '{agent_type}' agent with id '{agent_id}' for user '{user_id}'."
         )
-        raise AgentNotFoundError(f"Could not locate agent with id '{agent_id}'")
+        raise AgentNotFoundError(agent_id=agent_id)
     return agent
 
 
@@ -202,9 +220,9 @@ async def _get_agent_row_shared_with_user(
     ).scalar_one_or_none()
     if not agent:
         log.debug(
-            f"Could not locate '{agent_type}' agent with id '{agent_id}' shared with user '{user_id}'"
+            f"Could not locate '{agent_type}' agent with id '{agent_id}' shared with user '{user_id}'."
         )
-        raise AgentNotFoundError(f"Could not locate agent with id '{agent_id}'")
+        raise AgentNotFoundError(agent_id=agent_id)
     return agent
 
 
@@ -241,7 +259,7 @@ async def _ensure_name_available(
         )
     ).scalar_one_or_none()
     if existing:
-        raise AgentNameTakenError(f"An agent named '{name}' already exists")
+        raise AgentNameConflictError(agent_name=name, user_id=user_id)
 
 
 async def _create_agent_row(
@@ -260,8 +278,8 @@ async def _create_agent_row(
         settings=settings,
     )
     session.add(agent)
-    await _flush_or_name_taken(session=session, name=name)
-    log.debug(f"Created '{agent_type}' agent '{agent.id}' for user '{user_id}'")
+    await _flush_or_name_taken(session=session, name=name, user_id=user_id)
+    log.debug(f"Created '{agent_type}' agent '{agent.id}' for user '{user_id}'.")
     return agent
 
 
@@ -275,13 +293,14 @@ async def _rename_agent_row(
 
 async def _update_agent_row(
     session: AsyncSession,
+    user_id: UUID,
     agent: AgentConfigurationSchema,
     description: str | None,
     settings: dict[str, Any],
 ) -> None:
     agent.description = _encrypt_description(description)
     agent.settings = settings
-    await _flush_or_name_taken(session=session, name=agent.name)
+    await _flush_or_name_taken(session=session, name=agent.name, user_id=user_id)
     log.debug(f"Updated '{agent.agent_type}' agent '{agent.id}'")
 
 
@@ -337,6 +356,7 @@ async def update_agent_configuration(
     await _validate_references(session=session, config=config)
     await _update_agent_row(
         session=session,
+        user_id=user_id,
         agent=agent,
         description=config.description,
         settings=_to_settings(config, CURRENT_SETTINGS_VERSION),
@@ -392,17 +412,12 @@ async def update_decision_agent_configuration(
     )
     await _update_agent_row(
         session=session,
+        user_id=user_id,
         agent=agent,
         description=config.description,
         settings=_to_settings(config, DECISION_SETTINGS_VERSION),
     )
     return _to_decision_configuration(agent)
-
-
-@dataclass(frozen=True)
-class AgentConfigurationLimited:
-    id: UUID
-    name: str
 
 
 async def list_agents_owned_by_user(
@@ -419,7 +434,7 @@ async def list_agents_owned_by_user(
             .order_by(AgentConfigurationSchema.name)
         )
     ).all()
-    log.debug(f"Found {len(agents)} '{agent_type}' agents for user '{user_id}'")
+    log.debug(f"Found {len(agents)} '{agent_type}' agents for user '{user_id}'.")
     return [AgentConfigurationLimited(id=agent.id, name=agent.name) for agent in agents]
 
 

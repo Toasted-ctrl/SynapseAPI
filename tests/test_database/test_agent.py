@@ -30,7 +30,7 @@ from database.agent import (
     COLUMN_FIELDS,
     DECISION_SETTINGS_VERSION,
     AgentConfigurationLimited,
-    AgentNameTakenError,
+    AgentNameConflictError,
     AgentNotFoundError,
     AgentReferenceError,
     _get_agent_row_shared_with_user,
@@ -105,7 +105,7 @@ def stored_decision_settings(config: DecisionAgentConfigurationCreate) -> dict:
 
 
 def agent_row(**kwargs):
-    """An AgentConfigT row with the column fields defaulted."""
+    """An AgentConfigurationSchema row with the column fields defaulted."""
     return row(**{"description": None, "agent_type": "Conversational", **kwargs})
 
 
@@ -213,7 +213,7 @@ class TestCreateAgentConfiguration:
     async def test_raises_when_name_taken(self):
         session = make_session(execute=[uuid.uuid4()])
 
-        with pytest.raises(AgentNameTakenError, match="already exists"):
+        with pytest.raises(AgentNameConflictError, match="already exists"):
             await create_agent_configuration(
                 session=session, user_id=uuid.uuid4(), config=make_config()
             )
@@ -249,7 +249,7 @@ class TestCreateAgentConfiguration:
             constraint="uq_agent_configs_owner_name"
         )
 
-        with pytest.raises(AgentNameTakenError, match="already exists"):
+        with pytest.raises(AgentNameConflictError, match="already exists"):
             await create_agent_configuration(
                 session=session, user_id=uuid.uuid4(), config=make_config()
             )
@@ -380,7 +380,7 @@ class TestGetAgentConfiguration:
     async def test_raises_when_not_found(self):
         session = make_session(execute=[None, None])
 
-        with pytest.raises(AgentNotFoundError, match="Could not locate agent"):
+        with pytest.raises(AgentNotFoundError, match="Unable to locate Agent"):
             await get_agent_configuration(
                 session=session, user_id=uuid.uuid4(), agent_id=uuid.uuid4()
             )
@@ -521,7 +521,7 @@ class TestUpdateAgentConfiguration:
         agent = agent_row(id=uuid.uuid4(), name="helper", settings={})
         session = make_session(execute=[agent, uuid.uuid4()])
 
-        with pytest.raises(AgentNameTakenError, match="already exists"):
+        with pytest.raises(AgentNameConflictError, match="already exists"):
             await update_agent_configuration(
                 session=session,
                 user_id=uuid.uuid4(),
@@ -533,7 +533,7 @@ class TestUpdateAgentConfiguration:
     async def test_raises_when_not_found(self):
         session = make_session(execute=[None])
 
-        with pytest.raises(AgentNotFoundError, match="Could not locate agent"):
+        with pytest.raises(AgentNotFoundError, match="Unable to locate Agent"):
             await update_agent_configuration(
                 session=session,
                 user_id=uuid.uuid4(),
@@ -561,7 +561,7 @@ class TestDeleteAgentConfiguration:
     async def test_raises_when_not_found(self):
         session = make_session(execute=[None])
 
-        with pytest.raises(AgentNotFoundError, match="Could not locate agent"):
+        with pytest.raises(AgentNotFoundError, match="Unable to locate Agent"):
             await delete_agent_configuration(
                 session=session,
                 user_id=uuid.uuid4(),
@@ -655,7 +655,7 @@ class TestCreateDecisionAgentConfiguration:
     async def test_raises_when_name_taken(self):
         session = make_session(execute=[uuid.uuid4()])
 
-        with pytest.raises(AgentNameTakenError, match="already exists"):
+        with pytest.raises(AgentNameConflictError, match="already exists"):
             await create_decision_agent_configuration(
                 session=session, user_id=uuid.uuid4(), config=make_decision_config()
             )
@@ -694,7 +694,7 @@ class TestGetDecisionAgentConfiguration:
     async def test_raises_when_not_found(self):
         session = make_session(execute=[None, None])
 
-        with pytest.raises(AgentNotFoundError, match="Could not locate agent"):
+        with pytest.raises(AgentNotFoundError, match="Unable to locate Agent"):
             await get_decision_agent_configuration(
                 session=session, user_id=uuid.uuid4(), agent_id=uuid.uuid4()
             )
@@ -733,7 +733,7 @@ class TestUpdateDecisionAgentConfiguration:
     async def test_raises_when_not_found(self):
         session = make_session(execute=[None])
 
-        with pytest.raises(AgentNotFoundError, match="Could not locate agent"):
+        with pytest.raises(AgentNotFoundError, match="Unable to locate Agent"):
             await update_decision_agent_configuration(
                 session=session,
                 user_id=uuid.uuid4(),
@@ -752,7 +752,7 @@ class TestGetAgentRowSharedWithUser:
         agent_id: uuid.UUID = None,
         agent_type: str = "Conversational",
     ):
-        """Helper to create an AgentConfigT row for testing."""
+        """Helper to create an AgentConfigurationSchema row for testing."""
         return row(
             id=agent_id or uuid.uuid4(),
             owner_user_id=owner_user_id,
@@ -765,7 +765,7 @@ class TestGetAgentRowSharedWithUser:
     def _sharing_row(
         self, agent_id: uuid.UUID, user_id: uuid.UUID, owner_user_id: uuid.UUID
     ):
-        """Helper to create an AgentSharingT row for testing."""
+        """Helper to create an AgentSharingSchema row for testing."""
         return row(
             id=uuid.uuid4(),
             agent_id=agent_id,
@@ -805,7 +805,7 @@ class TestGetAgentRowSharedWithUser:
         # No matching sharing record, so execute returns None
         session = make_session(execute=[None])
 
-        with pytest.raises(AgentNotFoundError, match="Could not locate agent"):
+        with pytest.raises(AgentNotFoundError, match="Unable to locate Agent"):
             await _get_agent_row_shared_with_user(
                 session=session,
                 user_id=user_id,
@@ -820,7 +820,7 @@ class TestGetAgentRowSharedWithUser:
         # No agent exists with this ID
         session = make_session(execute=[None])
 
-        with pytest.raises(AgentNotFoundError, match="Could not locate agent"):
+        with pytest.raises(AgentNotFoundError, match="Unable to locate Agent"):
             await _get_agent_row_shared_with_user(
                 session=session,
                 user_id=user_id,
