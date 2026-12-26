@@ -52,7 +52,8 @@ def _patched(search_results: list | None = None, skills: list | None = None):
         patch("tools.skill_discovery.get_vector_store") as mock_get_vs,
         patch("tools.skill_discovery.search_docs_similarity") as mock_search,
         patch(
-            "tools.skill_discovery.get_user_skill_by_skill_id", new_callable=AsyncMock
+            "tools.skill_discovery.select_user_skill_by_skill_id",
+            new_callable=AsyncMock,
         ) as mock_get_skill,
     ):
         mock_get_vscf.return_value = _mock_vscf()

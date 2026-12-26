@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -73,6 +73,44 @@ async def insert_user_document(
             ) from e
         raise
     return d.id
+
+
+async def update_user_document_name(
+    session: AsyncSession, user_id: UUID, document_id: UUID, name: str, scope: str
+) -> None:
+    """Renames a User document.
+
+    The update is executed but not committed; the caller owns the transaction.
+    Uniqueness of (name, scope, user_id) is enforced by the database.
+
+    Raises:
+        UserDocumentNotFoundError: If the User has no document with this ID and scope.
+        UserDocumentConflictError: If another document with this name and scope
+            already exists for the User.
+        IntegrityError: Any other integrity violation, re-raised unchanged.
+    """
+    try:
+        updated = (
+            await session.execute(
+                update(UserDocumentSchema)
+                .where(
+                    UserDocumentSchema.id == document_id,
+                    UserDocumentSchema.user_id == user_id,
+                    UserDocumentSchema.scope == scope,
+                )
+                .values(name=name)
+                .returning(UserDocumentSchema.id)
+            )
+        ).scalar_one_or_none()
+    except IntegrityError as e:
+        if is_unique_violation(e, USER_DOCUMENTS_NAME_SCOPE_USER_UQ):
+            raise UserDocumentConflictError(
+                user_id=user_id, scope=scope, name=name
+            ) from e
+        raise
+    if updated is None:
+        raise UserDocumentNotFoundError(user_id=user_id, document_id=document_id)
+    log.debug(f"Renamed document {document_id} for User {user_id}.")
 
 
 async def select_user_documents_by_scope(

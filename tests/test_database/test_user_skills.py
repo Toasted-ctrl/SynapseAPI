@@ -3,14 +3,23 @@ import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from db_helpers import fake_decrypt, fake_encrypt, make_session, row
+from db_helpers import (
+    fake_decrypt,
+    fake_encrypt,
+    integrity_error,
+    make_session,
+    params,
+    row,
+)
 
 from database.schemas.user_skills import UserSkillSchema
 from database.user_documents import UserDocumentConflictError
 from database.user_skills import (
     SkillDescription,
-    get_user_skill_by_skill_id,
+    SkillVectorStoreError,
+    UserSkillNotFoundError,
     insert_user_skill,
+    select_user_skill_by_skill_id,
     update_user_skill_by_skill_id,
 )
 
@@ -157,8 +166,8 @@ class TestInsertUserSkill:
 
 
 @pytest.mark.usefixtures("fake_crypto")
-class TestGetUserSkillBySkillId:
-    """Tests for get_user_skill_by_skill_id function."""
+class TestSelectUserSkillBySkillId:
+    """Tests for select_user_skill_by_skill_id function."""
 
     async def test_get_existing_skill(self):
         """Test retrieving an existing user skill."""
@@ -180,7 +189,7 @@ class TestGetUserSkillBySkillId:
         session = make_session(execute=[mock_skill])
 
         # Call the function
-        result = await get_user_skill_by_skill_id(
+        result = await select_user_skill_by_skill_id(
             session=session, user_id=user_id, skill_id=skill_id
         )
 
@@ -195,23 +204,23 @@ class TestGetUserSkillBySkillId:
         session.execute.assert_awaited_once()
 
     async def test_get_nonexistent_skill(self):
-        """Test that retrieving a non-existent skill raises ValueError."""
+        """Test that retrieving a non-existent skill raises UserSkillNotFoundError."""
         user_id = uuid.uuid4()
         skill_id = uuid.uuid4()
 
         # Create session with no matching skill
         session = make_session(execute=[None])
 
-        # Call should raise ValueError
+        # Call should raise UserSkillNotFoundError
         with pytest.raises(
-            ValueError, match=f"Could not locate skill with id '{skill_id}'"
+            UserSkillNotFoundError, match=f"Skill with ID {skill_id} does not exist"
         ):
-            await get_user_skill_by_skill_id(
+            await select_user_skill_by_skill_id(
                 session=session, user_id=user_id, skill_id=skill_id
             )
 
     async def test_get_skill_from_different_user(self):
-        """Test that accessing another user's skill raises ValueError."""
+        """Test that accessing another user's skill raises UserSkillNotFoundError."""
         user_id = uuid.uuid4()
         other_user_id = uuid.uuid4()
         skill_id = uuid.uuid4()
@@ -230,11 +239,11 @@ class TestGetUserSkillBySkillId:
         # Create session - will return None because user_id doesn't match
         session = make_session(execute=[None])
 
-        # Call should raise ValueError because the user_id doesn't match
+        # Call should raise UserSkillNotFoundError because the user_id doesn't match
         with pytest.raises(
-            ValueError, match=f"Could not locate skill with id '{skill_id}'"
+            UserSkillNotFoundError, match=f"Skill with ID {skill_id} does not exist"
         ):
-            await get_user_skill_by_skill_id(
+            await select_user_skill_by_skill_id(
                 session=session, user_id=user_id, skill_id=skill_id
             )
 
@@ -255,7 +264,7 @@ class TestGetUserSkillBySkillId:
 
         session = make_session(execute=[mock_skill])
 
-        result = await get_user_skill_by_skill_id(
+        result = await select_user_skill_by_skill_id(
             session=session, user_id=user_id, skill_id=skill_id
         )
 
@@ -281,7 +290,7 @@ class TestGetUserSkillBySkillId:
 
         session = make_session(execute=[mock_skill])
 
-        result = await get_user_skill_by_skill_id(
+        result = await select_user_skill_by_skill_id(
             session=session, user_id=user_id, skill_id=skill_id
         )
 
@@ -384,7 +393,7 @@ class TestGetUserSkillBySkillId:
 
             # The function now re-raises vector store exceptions
             # but database records are still created before the exception
-            with pytest.raises(Exception, match="Vector Store error"):
+            with pytest.raises(SkillVectorStoreError) as exc:
                 await insert_user_skill(
                     session=session,
                     user_id=user_id,
@@ -393,6 +402,8 @@ class TestGetUserSkillBySkillId:
                     skill_text="test code",
                     scope="user_vs_skills",
                 )
+
+            assert str(exc.value.__cause__) == "Vector Store error"
 
             # Database records should still be created (no commit call since session is context managed)
             assert len(session.added) == 1
@@ -475,16 +486,16 @@ class TestUpdateUserSkillBySkillId:
         session.flush.assert_awaited_once()
 
     async def test_update_nonexistent_skill(self):
-        """Test that updating a non-existent skill raises ValueError."""
+        """Test that updating a non-existent skill raises UserSkillNotFoundError."""
         user_id = uuid.uuid4()
         skill_id = uuid.uuid4()
 
         # Create session with no matching skill
         session = make_session(execute=[None])
 
-        # Call should raise ValueError
+        # Call should raise UserSkillNotFoundError
         with pytest.raises(
-            ValueError, match=f"Could not locate skill with id '{skill_id}'"
+            UserSkillNotFoundError, match=f"Skill with ID {skill_id} does not exist"
         ):
             await update_user_skill_by_skill_id(
                 session=session,
@@ -494,7 +505,7 @@ class TestUpdateUserSkillBySkillId:
             )
 
     async def test_update_skill_from_different_user(self):
-        """Test that updating a skill from a different user raises ValueError."""
+        """Test that updating a skill from a different user raises UserSkillNotFoundError."""
         user_id = uuid.uuid4()
         other_user_id = uuid.uuid4()
         skill_id = uuid.uuid4()
@@ -512,9 +523,9 @@ class TestUpdateUserSkillBySkillId:
         # Session will return None because the user_id in the where clause doesn't match
         session = make_session(execute=[None])
 
-        # Call should raise ValueError because no matching skill found for the given user_id
+        # Call should raise UserSkillNotFoundError because no matching skill found for the given user_id
         with pytest.raises(
-            ValueError, match=f"Could not locate skill with id '{skill_id}'"
+            UserSkillNotFoundError, match=f"Skill with ID {skill_id} does not exist"
         ):
             await update_user_skill_by_skill_id(
                 session=session,
@@ -630,3 +641,132 @@ class TestUpdateUserSkillBySkillId:
             assert decrypted_params == original_params
         else:
             assert existing_skill.parameters_schema == original_params
+
+    async def test_rename_also_renames_the_document(self):
+        user_id, skill_id = uuid.uuid4(), uuid.uuid4()
+        skill = row(
+            id=skill_id,
+            user_id=user_id,
+            name="old",
+            description="A skill",
+            skill_text="text",
+            parameters_schema={},
+        )
+        session = make_session(execute=[skill, skill_id])
+
+        result = await update_user_skill_by_skill_id(
+            session=session, user_id=user_id, skill_id=skill_id, name="new"
+        )
+
+        assert result.name == "new"
+        rename = session.execute.await_args
+        assert str(rename.args[0]).startswith("UPDATE user_documents SET name=")
+        assert params(rename) == ["new", skill_id, user_id, "user_vs_skills"]
+
+    async def test_unchanged_name_leaves_the_document_alone(self):
+        skill = row(
+            id=uuid.uuid4(),
+            user_id=uuid.uuid4(),
+            name="same",
+            description="A skill",
+            skill_text="text",
+            parameters_schema={},
+        )
+        session = make_session(execute=[skill])
+
+        await update_user_skill_by_skill_id(
+            session=session, user_id=skill.user_id, skill_id=skill.id, name="same"
+        )
+
+        session.execute.assert_awaited_once()
+
+    async def test_taken_name_changes_nothing(self):
+        skill = row(
+            id=uuid.uuid4(),
+            user_id=uuid.uuid4(),
+            name="old",
+            description="A skill",
+            skill_text="text",
+            parameters_schema={},
+        )
+        session = make_session(execute=[skill])
+        found = session.execute.side_effect
+        session.execute.side_effect = [
+            next(found),
+            integrity_error(constraint="uq_user_documents_name_scope_user"),
+        ]
+
+        with pytest.raises(UserDocumentConflictError):
+            await update_user_skill_by_skill_id(
+                session=session, user_id=skill.user_id, skill_id=skill.id, name="taken"
+            )
+
+        assert skill.name == "old"
+        session.flush.assert_not_awaited()
+
+
+@pytest.mark.usefixtures("fake_crypto")
+class TestUpdateSkillDescriptionInVectorStore:
+    @pytest.fixture
+    def skill(self):
+        return row(
+            id=uuid.uuid4(),
+            user_id=uuid.uuid4(),
+            name="skill",
+            description="old description",
+            skill_text="text",
+            parameters_schema={},
+        )
+
+    @pytest.fixture
+    def vs(self, monkeypatch):
+        """Records the order of Vector Store calls on one parent mock."""
+        calls = MagicMock()
+        calls.save_docs.return_value = ["new-point"]
+        calls.delete = AsyncMock()
+        module = "database.user_skills."
+        monkeypatch.setattr(
+            module + "select_vector_store_config_by_scope",
+            AsyncMock(return_value=MagicMock(embedding_provider="openai")),
+        )
+        monkeypatch.setattr(module + "select_all_provider_configurations", AsyncMock())
+        monkeypatch.setattr(module + "get_vector_store", MagicMock())
+        monkeypatch.setattr(module + "save_docs", calls.save_docs)
+        monkeypatch.setattr(
+            module + "delete_document_from_qdrant_by_user_document_id", calls.delete
+        )
+        return calls
+
+    async def _update(self, skill):
+        return await update_user_skill_by_skill_id(
+            session=make_session(execute=[skill]),
+            user_id=skill.user_id,
+            skill_id=skill.id,
+            description="new description",
+        )
+
+    async def test_saves_new_entry_before_deleting_the_old_one(self, skill, vs):
+        result = await self._update(skill)
+
+        assert result.description == "new description"
+        assert [c[0] for c in vs.mock_calls] == ["save_docs", "delete"]
+        assert vs.save_docs.call_args.kwargs["texts"] == ["new description"]
+        assert vs.delete.await_args.kwargs["user_document_id"] == skill.id
+        assert vs.delete.await_args.kwargs["keep_point_ids"] == ["new-point"]
+
+    async def test_failed_save_raises_and_keeps_the_old_entry(self, skill, vs):
+        vs.save_docs.side_effect = RuntimeError("http://internal-host refused")
+
+        with pytest.raises(SkillVectorStoreError) as exc:
+            await self._update(skill)
+
+        assert exc.value.skill_id == skill.id
+        assert "internal-host" not in str(exc.value)
+        vs.delete.assert_not_awaited()
+
+    async def test_failed_delete_does_not_fail_the_update(self, skill, vs):
+        vs.delete.side_effect = RuntimeError("timeout")
+
+        result = await self._update(skill)
+
+        assert result.description == "new description"

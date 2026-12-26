@@ -8,25 +8,55 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
-from database.provider_configurations import (
-    ProviderKeyConfiguration,
-    ProviderKeyRegistry,
-    select_all_provider_configurations,
-)
-from database.user_documents import insert_user_document
-from database.vector_store import VectorStoreConfig, select_vector_store_config_by_scope
 from security.encryption import decrypt, encrypt
 from vs.delete_document import delete_document_from_qdrant_by_user_document_id
 from vs.get_vs import get_vector_store
 from vs.save_docs import VectorStoreScope, save_docs
 
+from .provider_configurations import (
+    ProviderKeyConfiguration,
+    ProviderKeyRegistry,
+    select_all_provider_configurations,
+)
 from .schemas.user_skills import UserSkillSchema
+from .user_documents import insert_user_document, update_user_document_name
+from .vector_store import VectorStoreConfig, select_vector_store_config_by_scope
 
 log = get_logger()
 
 
 # Fields to encrypt for user skills
 ENCRYPTED_FIELDS = {"description", "skill_text", "parameters_schema"}
+
+
+class UserSkillNotFoundError(Exception):
+    """Raised when a skill does not exist or is not owned by the User."""
+
+    def __init__(self, user_id: UUID, skill_id: UUID):
+        self.user_id = user_id
+        self.skill_id = skill_id
+        super().__init__(f"Skill with ID {skill_id} does not exist")
+
+
+class SkillVectorStoreError(Exception):
+    """Raised when a skill's description cannot be saved to the Vector Store.
+
+    The message is returned to API callers, so it leaves out the cause, which is
+    logged and chained instead."""
+
+    def __init__(self, skill_id: UUID):
+        self.skill_id = skill_id
+        super().__init__("Skill could not be saved to the Vector Store")
+
+
+@dataclass(frozen=True)
+class SkillDescription:
+    skill_id: UUID
+    name: str
+    description: str | None
+    instructions: str
+    parameter_schema: dict | None
+    is_encrypted: bool
 
 
 def _should_encrypt(field_name: str) -> bool:
@@ -114,27 +144,92 @@ def _encrypt_skill_data(
     return result
 
 
-def _decrypt_skill_data_from_row(skill: UserSkillSchema) -> dict[str, Any]:
-    """Decrypts skill data from a database row.
-
-    Checks the is_encrypted flag and decrypts fields accordingly.
-    """
-    result: dict[str, Any] = {}
-
-    # Always include non-encrypted fields
-    result["id"] = skill.id
-    result["user_id"] = skill.user_id
-    result["name"] = skill.name
-    result["is_encrypted"] = skill.is_encrypted
-
-    # Decrypt encrypted fields
-    result["description"] = _decrypt_field(skill.description, skill.is_encrypted)
-    result["skill_text"] = _decrypt_field(skill.skill_text, skill.is_encrypted)
-    result["parameters_schema"] = _decrypt_field(
-        skill.parameters_schema, skill.is_encrypted
+def _to_skill_description(skill: UserSkillSchema) -> SkillDescription:
+    """Converts a row to a SkillDescription, decrypting it if is_encrypted is set."""
+    return SkillDescription(
+        skill_id=skill.id,
+        name=skill.name,
+        description=_decrypt_field(skill.description, skill.is_encrypted),
+        instructions=_decrypt_field(skill.skill_text, skill.is_encrypted),
+        parameter_schema=_decrypt_field(skill.parameters_schema, skill.is_encrypted),
+        is_encrypted=skill.is_encrypted,
     )
 
-    return result
+
+async def _select_skill_row(
+    session: AsyncSession, user_id: UUID, skill_id: UUID
+) -> UserSkillSchema:
+    """Raises UserSkillNotFoundError if the User has no skill with this ID."""
+    skill = (
+        await session.execute(
+            select(UserSkillSchema).where(
+                UserSkillSchema.id == skill_id, UserSkillSchema.user_id == user_id
+            )
+        )
+    ).scalar_one_or_none()
+    if not skill:
+        log.debug(f"Skill with ID {skill_id} does not exist for User {user_id}.")
+        raise UserSkillNotFoundError(user_id=user_id, skill_id=skill_id)
+    return skill
+
+
+async def _save_description_to_vector_store(
+    session: AsyncSession,
+    user_id: UUID,
+    skill_id: UUID,
+    name: str,
+    description: str,
+    scope: str,
+) -> tuple[VectorStoreConfig, list[str]]:
+    """Saves a skill's description, unencrypted, to the Vector Store for semantic search.
+
+    Returns:
+        The Vector Store configuration used, and the IDs of the saved points.
+
+    Raises:
+        SkillVectorStoreError: If saving fails for any reason.
+    """
+    try:
+        vscf: VectorStoreConfig = await select_vector_store_config_by_scope(
+            session=session, scope=scope
+        )
+        p_reg: ProviderKeyRegistry = await select_all_provider_configurations(
+            session=session, include_inactive=True
+        )
+        prov: ProviderKeyConfiguration = getattr(p_reg, vscf.embedding_provider)
+        vs = await run_in_threadpool(
+            get_vector_store,
+            vs_collection_name=vscf.vs_collection_name,
+            vs_vendor=vscf.vs_vendor,
+            vs_port=vscf.vs_port,
+            vs_base_url=vscf.vs_base_url,
+            vs_encrypted_api_key=vscf.vs_encrypted_api_key,
+            embedding_model=vscf.embedding_model,
+            embedding_base_url=prov.base_url,
+            embedding_encrypted_api_key=vscf.embedding_encrypted_api_key,
+            embedding_langchain_con=prov.langchain_con,
+            embedding_dimensions=vscf.embedding_dimensions,
+        )
+        point_ids = await run_in_threadpool(
+            save_docs,
+            vector_store=vs,
+            scope=VectorStoreScope.USER_SKILLS,
+            texts=[description],
+            metadatas=[
+                {
+                    "document-name": name,
+                    "user-id": str(user_id),
+                    "user-document-id": str(skill_id),
+                    "scope": scope,
+                }
+            ],
+            required_metadata=vscf.required_metadata,
+        )
+    except Exception as e:
+        log.error(f"Failed to save skill {skill_id} to the Vector Store: {e}.")
+        raise SkillVectorStoreError(skill_id=skill_id) from e
+    log.debug(f"Saved skill {skill_id} to the Vector Store with IDs: {point_ids}.")
+    return vscf, point_ids
 
 
 async def insert_user_skill(
@@ -161,6 +256,10 @@ async def insert_user_skill(
 
     Returns:
         The ID of the created UserSkillSchema record
+
+    Raises:
+        UserDocumentConflictError: If the User already has a skill with this name.
+        SkillVectorStoreError: If the description cannot be saved to the Vector Store.
     """
 
     # Step 1: Create document record with scope user_vs_skills
@@ -168,7 +267,7 @@ async def insert_user_skill(
         session=session, user_id=user_id, name=name, scope="user_vs_skills"
     )
 
-    log.debug(f"Created user document with ID '{document_id}' for skill '{name}'")
+    log.debug(f"Created user document with ID '{document_id}' for skill '{name}'.")
 
     # Step 2: Encrypt data if requested
     encrypted_data = _encrypt_skill_data(
@@ -195,102 +294,34 @@ async def insert_user_skill(
 
     skill_id = user_skill.id
     log.debug(
-        f"Created UserSkillSchema record with ID '{skill_id}' (encrypted={encrypt})"
+        f"Created UserSkillSchema record with ID '{skill_id}' (encrypted={encrypt})."
     )
 
     # Step 4: Store description in Vector Store
     # Note: We store the ORIGINAL (unencrypted) description for search purposes
-    try:
-        vscf: VectorStoreConfig = await select_vector_store_config_by_scope(
-            session=session, scope=scope
-        )
-
-        p_reg: ProviderKeyRegistry = await select_all_provider_configurations(
-            session=session, include_inactive=True
-        )
-
-        prov: ProviderKeyConfiguration = getattr(p_reg, vscf.embedding_provider)
-
-        vs = await run_in_threadpool(
-            get_vector_store,
-            vs_collection_name=vscf.vs_collection_name,
-            vs_vendor=vscf.vs_vendor,
-            vs_port=vscf.vs_port,
-            vs_base_url=vscf.vs_base_url,
-            vs_encrypted_api_key=vscf.vs_encrypted_api_key,
-            embedding_model=vscf.embedding_model,
-            embedding_base_url=prov.base_url,
-            embedding_encrypted_api_key=vscf.embedding_encrypted_api_key,
-            embedding_langchain_con=prov.langchain_con,
-            embedding_dimensions=vscf.embedding_dimensions,
-        )
-
-        metadata = {
-            "document-name": name,
-            "user-id": str(user_id),
-            "user-document-id": str(document_id),
-            "scope": scope,
-        }
-
-        doc_ids = await run_in_threadpool(
-            save_docs,
-            vector_store=vs,
-            scope=VectorStoreScope.USER_SKILLS,
-            texts=[description],
-            metadatas=[metadata],
-            required_metadata=vscf.required_metadata,
-        )
-
-        log.debug(
-            f"Stored skill description in Vector Store with document IDs: {doc_ids}"
-        )
-
-    except Exception as e:
-        log.error(f"Failed to store skill in Vector Store: {e}")
-        raise
+    await _save_description_to_vector_store(
+        session=session,
+        user_id=user_id,
+        skill_id=skill_id,
+        name=name,
+        description=description,
+        scope=scope,
+    )
 
     return skill_id
 
 
-@dataclass(frozen=True)
-class SkillDescription:
-    skill_id: UUID
-    name: str
-    description: str | None
-    instructions: str
-    parameter_schema: dict | None
-    is_encrypted: bool
-
-
-async def get_user_skill_by_skill_id(
+async def select_user_skill_by_skill_id(
     session: AsyncSession, user_id: UUID, skill_id: UUID
 ) -> SkillDescription:
     """Fetches a user skill record, and returns it as a SkillDescription object.
 
     Automatically decrypts fields if the skill is marked as encrypted.
+
+    Raises:
+        UserSkillNotFoundError: If the User has no skill with this ID.
     """
-    skill = (
-        await session.execute(
-            select(UserSkillSchema).where(
-                UserSkillSchema.id == skill_id, UserSkillSchema.user_id == user_id
-            )
-        )
-    ).scalar_one_or_none()
-    if not skill:
-        log.debug(f"Could not locate skill with id '{skill_id}' for user '{user_id}'")
-        raise ValueError(f"Could not locate skill with id '{skill_id}'")
-
-    # Decrypt the data
-    decrypted_data = _decrypt_skill_data_from_row(skill)
-
-    return SkillDescription(
-        skill_id=decrypted_data["id"],
-        name=decrypted_data["name"],
-        description=decrypted_data["description"],
-        instructions=decrypted_data["skill_text"],
-        parameter_schema=decrypted_data["parameters_schema"],
-        is_encrypted=decrypted_data["is_encrypted"],
-    )
+    return _to_skill_description(await _select_skill_row(session, user_id, skill_id))
 
 
 async def update_user_skill_by_skill_id(
@@ -316,17 +347,16 @@ async def update_user_skill_by_skill_id(
         description: New description (optional)
         parameters_schema: New parameters schema (optional)
         scope: The scope for Vector Store operations (default: "user_vs_skills")
+
+    Raises:
+        UserSkillNotFoundError: If the User has no skill with this ID.
+        UserDocumentConflictError: If the User already has another skill with the
+            new name.
+        SkillVectorStoreError: If the new description cannot be saved to the Vector
+            Store. The previous entry is still in place, so roll back the transaction
+            to keep the database in line with it.
     """
-    skill = (
-        await session.execute(
-            select(UserSkillSchema).where(
-                UserSkillSchema.id == skill_id, UserSkillSchema.user_id == user_id
-            )
-        )
-    ).scalar_one_or_none()
-    if not skill:
-        log.debug(f"Could not locate skill with id '{skill_id}' for user '{user_id}'")
-        raise ValueError(f"Could not locate skill with id '{skill_id}'")
+    skill = await _select_skill_row(session, user_id, skill_id)
 
     # Track if description is being updated
     description_changed = description is not None
@@ -345,6 +375,15 @@ async def update_user_skill_by_skill_id(
     if name is None:
         # Keep existing name
         name = skill.name
+    elif name != skill.name:
+        # The skill's document carries the same name, and enforces its uniqueness.
+        await update_user_document_name(
+            session=session,
+            user_id=user_id,
+            document_id=skill_id,
+            name=name,
+            scope=scope,
+        )
 
     if parameters_schema is None:
         current_params = _decrypt_field(skill.parameters_schema, skill.is_encrypted)
@@ -359,14 +398,17 @@ async def update_user_skill_by_skill_id(
 
     await session.flush()
 
-    # If description was changed, update Vector Store
-    if description_changed and description is not None:
+    if description_changed:
+        # Save before deleting, so the skill stays searchable if either step fails.
+        vscf, point_ids = await _save_description_to_vector_store(
+            session=session,
+            user_id=user_id,
+            skill_id=skill_id,
+            name=name,
+            description=description,
+            scope=scope,
+        )
         try:
-            vscf: VectorStoreConfig = await select_vector_store_config_by_scope(
-                session=session, scope=scope
-            )
-
-            # Delete old entry from Vector Store
             await delete_document_from_qdrant_by_user_document_id(
                 user_id=user_id,
                 user_document_id=skill_id,
@@ -374,61 +416,14 @@ async def update_user_skill_by_skill_id(
                 url=vscf.vs_base_url,
                 port=vscf.vs_port,
                 encrypted_api_key=vscf.vs_encrypted_api_key,
+                keep_point_ids=point_ids,
             )
-
-            # Get provider config
-            p_reg: ProviderKeyRegistry = await select_all_provider_configurations(
-                session=session, include_inactive=True
-            )
-            prov: ProviderKeyConfiguration = getattr(p_reg, vscf.embedding_provider)
-
-            # Save new description to Vector Store
-            vs = await run_in_threadpool(
-                get_vector_store,
-                vs_collection_name=vscf.vs_collection_name,
-                vs_vendor=vscf.vs_vendor,
-                vs_port=vscf.vs_port,
-                vs_base_url=vscf.vs_base_url,
-                vs_encrypted_api_key=vscf.vs_encrypted_api_key,
-                embedding_model=vscf.embedding_model,
-                embedding_base_url=prov.base_url,
-                embedding_encrypted_api_key=vscf.embedding_encrypted_api_key,
-                embedding_langchain_con=prov.langchain_con,
-                embedding_dimensions=vscf.embedding_dimensions,
-            )
-
-            metadata = {
-                "document-name": skill.name,
-                "user-id": str(user_id),
-                "user-document-id": str(skill_id),
-                "scope": scope,
-            }
-
-            await run_in_threadpool(
-                save_docs,
-                vector_store=vs,
-                scope=VectorStoreScope.USER_SKILLS,
-                texts=[description],
-                metadatas=[metadata],
-                required_metadata=vscf.required_metadata,
-            )
-
-            log.debug(
-                f"Updated skill description in Vector Store for skill '{skill_id}'"
-            )
-
         except Exception as e:
-            log.error(f"Failed to update Vector Store for skill '{skill_id}': {e}")
-            # Don't fail the update just because Vector Store failed
+            # The new entry is saved, so the update succeeded. The next update of the
+            # description removes the leftover entry.
+            log.error(
+                f"Failed to delete the previous Vector Store entry of skill "
+                f"{skill_id}: {e}."
+            )
 
-    # Return decrypted data
-    decrypted_data = _decrypt_skill_data_from_row(skill)
-
-    return SkillDescription(
-        skill_id=decrypted_data["id"],
-        name=decrypted_data["name"],
-        description=decrypted_data["description"],
-        instructions=decrypted_data["skill_text"],
-        parameter_schema=decrypted_data["parameters_schema"],
-        is_encrypted=decrypted_data["is_encrypted"],
-    )
+    return _to_skill_description(skill)
