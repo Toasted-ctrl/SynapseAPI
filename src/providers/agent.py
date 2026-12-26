@@ -1,9 +1,13 @@
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from typing import Any, Literal, TypedDict
 from uuid import UUID
 
 from langchain.agents import create_agent
-from langchain.agents.middleware import wrap_model_call, wrap_tool_call
+from langchain.agents.middleware import (
+    AgentMiddleware,
+    wrap_model_call,
+    wrap_tool_call,
+)
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolMessage
 from langchain_core.messages.ai import UsageMetadata, add_usage
@@ -96,6 +100,7 @@ def build_agent_model(
     checkpointer: AsyncPostgresSaver | None = None,
     client_tools: list[ClientToolCreate] | None = None,
     use_responses_api: bool = False,
+    extra_middleware: Sequence[AgentMiddleware] = (),
 ) -> CompiledStateGraph:
     llm = build_llm(
         langchain_con=langchain_con,
@@ -112,9 +117,10 @@ def build_agent_model(
 
     # First in the list is the outermost layer, so _tool_errors_to_model sees (and
     # passes on) the interrupts of client tool calls.
-    middleware = [_drop_empty_text_blocks, _tool_errors_to_model]
+    middleware: list[AgentMiddleware] = [_drop_empty_text_blocks, _tool_errors_to_model]
     if client_tools:
         middleware.append(ClientToolsMiddleware(client_tools))
+    middleware.extend(extra_middleware)
     agent = create_agent(
         model=llm,
         tools=tools,
@@ -126,7 +132,7 @@ def build_agent_model(
     return agent
 
 
-class _RunUsageHandler(BaseCallbackHandler):
+class RunUsageHandler(BaseCallbackHandler):
     """Sums the token usage of every model call in one agent run.
 
     on_llm_end fires once per model call (each tool loop iteration), with the usage
@@ -180,7 +186,7 @@ async def _record_run_usage(
 
 
 def _run_config(
-    thread_id: UUID, user_id: UUID, usage_handler: _RunUsageHandler
+    thread_id: UUID, user_id: UUID, usage_handler: RunUsageHandler
 ) -> RunnableConfig:
     return {
         "configurable": {"thread_id": str(thread_id)},
@@ -300,7 +306,7 @@ async def stream_agent(
     model_uuid: UUID,
 ) -> AsyncGenerator[AgentEvent]:
 
-    usage_handler = _RunUsageHandler()
+    usage_handler = RunUsageHandler()
     config = _run_config(
         thread_id=thread_id, user_id=user_id, usage_handler=usage_handler
     )
@@ -373,6 +379,43 @@ async def stream_agent(
         )
 
 
+async def stream_agent_messages(
+    session: AsyncSession,
+    agent: CompiledStateGraph,
+    agent_input: AgentInput,
+    run_id: UUID,
+    thread_id: UUID,
+    user_id: UUID,
+    model_uuid: UUID,
+    usage_handler: RunUsageHandler,
+) -> AsyncGenerator[tuple[BaseMessage, dict[str, Any]]]:
+    """Runs the agent for an already inserted message run, yielding every message (or
+    message chunk) with its LangGraph metadata.
+
+    The token usage is recorded when the run ends, also if it fails, and is available
+    to the caller in usage_handler.
+    """
+    config = _run_config(
+        thread_id=thread_id, user_id=user_id, usage_handler=usage_handler
+    )
+    log.debug(f"Streaming agent messages with Model UUID {model_uuid}.")
+    try:
+        async for event in agent.astream(
+            agent_input, config=config, stream_mode=["messages"], version="v2"
+        ):
+            if event["type"] == "messages":
+                yield event["data"]
+    finally:
+        await _record_run_usage(
+            session=session,
+            usage=usage_handler.usage,
+            run_id=run_id,
+            thread_id=thread_id,
+            user_id=user_id,
+            model_uuid=model_uuid,
+        )
+
+
 class AgentRunResult(TypedDict):
     messages: list[BaseMessage]
     # Client tool calls the run is paused on; empty if the run finished
@@ -398,7 +441,7 @@ async def run_agent(
     run_id: UUID = await insert_message_run_content(
         session=session, thread_id=thread_id, user_id=user_id
     )
-    usage_handler = _RunUsageHandler()
+    usage_handler = RunUsageHandler()
     config = _run_config(
         thread_id=thread_id, user_id=user_id, usage_handler=usage_handler
     )

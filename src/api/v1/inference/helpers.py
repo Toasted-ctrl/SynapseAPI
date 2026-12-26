@@ -1,14 +1,19 @@
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
 from fastapi import HTTPException, status
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.v1.inference.models import TranslationModel, VectorEmbeddingModel
 from api.v1.playground.models import AgentModel, AgentTools, DecisionAgentModel
+from core.config import config
 from core.model_types import ModelType, model_config
+from database.mcp_access import select_active_mcp_servers_by_user_id
 from database.message_threads import (
     ThreadNotFoundError,
     insert_message_thread,
@@ -24,6 +29,9 @@ from database.user_usage import (
     select_user_spend_limit_by_user_id,
     select_user_spend_within_period,
 )
+from security.encryption import EncryptedSerializer
+
+encryption_serde = EncryptedSerializer(key=config.CHECKPOINT_ENCRYPTION_KEY)
 
 
 @dataclass(frozen=True)
@@ -60,6 +68,15 @@ async def _validate_supported_model(
         )
 
 
+@asynccontextmanager
+async def open_checkpointer() -> AsyncGenerator[AsyncPostgresSaver]:
+    """Opens the checkpointer that stores the messages of threads, encrypted."""
+    async with AsyncPostgresSaver.from_conn_string(
+        conn_string=config.PG_CHECKPOINTER_URL, serde=encryption_serde
+    ) as checkpointer:
+        yield checkpointer
+
+
 async def get_provider_configuration(
     provider_registry: ProviderKeyRegistry,
     settings: ConversationSettings
@@ -86,6 +103,26 @@ async def get_provider_configuration(
         model_type=model_type,
     )
     return provider_registry[settings.model.provider]
+
+
+async def ensure_mcp_access(
+    user_id: UUID, mcp_ids: list[UUID], session: AsyncSession
+) -> None:
+    """Raises a 403 if any of the given MCP ids is not active or not granted to the User."""
+    if not mcp_ids:
+        return
+    allowed = {
+        mcp.id
+        for mcp in await select_active_mcp_servers_by_user_id(
+            user_id=user_id, session=session
+        )
+    }
+    denied = [str(mcp_id) for mcp_id in mcp_ids if mcp_id not in allowed]
+    if denied:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"User does not have access to MCP(s): {', '.join(denied)}",
+        )
 
 
 async def resolve_thread_id(

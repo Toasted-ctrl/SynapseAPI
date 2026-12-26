@@ -1,5 +1,4 @@
 import json
-from contextlib import asynccontextmanager
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -12,11 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.v1.playground.models import AgentTools
 from auth.user import authenticate_user
-from core.config import config
 from core.logging import get_logger
 from core.model_types import ModelType
 from database.agent import AgentNotFoundError, get_agent_configuration
-from database.mcp_access import select_active_mcp_servers_by_user_id
 from database.provider_configurations import (
     ProviderKeyConfiguration,
     ProviderKeyRegistry,
@@ -35,13 +32,14 @@ from providers.agent import (
     run_agent,
     stream_agent,
 )
-from security.encryption import EncryptedSerializer
 from tools.get_tools import get_agent_tools
 from tools.mcp_tools import MCPUnavailableError
 
 from .helpers import (
     ConversationSettings,
+    ensure_mcp_access,
     get_provider_configuration,
+    open_checkpointer,
     resolve_thread_id,
     resolve_user_spend,
 )
@@ -53,9 +51,6 @@ router = APIRouter()
 log = get_logger()
 
 
-encryption_serde = EncryptedSerializer(key=config.CHECKPOINT_ENCRYPTION_KEY)
-
-
 def _serialize_event(event):
     """Recursively convert LangChain messages to dicts."""
     if isinstance(event, BaseMessage):
@@ -65,26 +60,6 @@ def _serialize_event(event):
     elif isinstance(event, list):
         return [_serialize_event(item) for item in event]
     return event
-
-
-async def _ensure_mcp_access(
-    user_id: UUID, mcp_ids: list[UUID], session: AsyncSession
-) -> None:
-    """Raises a 403 if any of the given MCP ids is not active or not granted to the User."""
-    if not mcp_ids:
-        return
-    allowed = {
-        mcp.id
-        for mcp in await select_active_mcp_servers_by_user_id(
-            user_id=user_id, session=session
-        )
-    }
-    denied = [str(mcp_id) for mcp_id in mcp_ids if mcp_id not in allowed]
-    if denied:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"User does not have access to MCP(s): {', '.join(denied)}",
-        )
 
 
 async def _resolve_settings(
@@ -104,7 +79,7 @@ async def _resolve_settings(
     if payload.model is None:
         raise ValueError("model is required when agent_id is omitted")
     tools = payload.tools or AgentTools()
-    await _ensure_mcp_access(user_id=user_id, mcp_ids=tools.mcp_ids, session=session)
+    await ensure_mcp_access(user_id=user_id, mcp_ids=tools.mcp_ids, session=session)
     return ConversationSettings(
         model=payload.model,
         system_prompt=payload.system_prompt,
@@ -121,14 +96,6 @@ def _check_client_tool_names(payload: ConversationCreate, tools: list[BaseTool])
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Client tool name(s) already used by server tools: {', '.join(sorted(clashes))}",
         )
-
-
-@asynccontextmanager
-async def _open_checkpointer():
-    async with AsyncPostgresSaver.from_conn_string(
-        conn_string=config.PG_CHECKPOINTER_URL, serde=encryption_serde
-    ) as checkpointer:
-        yield checkpointer
 
 
 def _build_agent(
@@ -236,7 +203,7 @@ async def conversation(
 
         _check_client_tool_names(payload=payload, tools=tools)
 
-        async with _open_checkpointer() as checkpointer:
+        async with open_checkpointer() as checkpointer:
             agent = _build_agent(
                 payload=payload,
                 settings=settings,
@@ -330,7 +297,7 @@ async def conversation_stream(
         # Resolved before streaming starts, so a thread in the wrong state gets a
         # real HTTP status. The checkpointer can't stay open until the stream
         # starts, so the stream opens its own and rebinds the agent to it.
-        async with _open_checkpointer() as checkpointer:
+        async with open_checkpointer() as checkpointer:
             agent = _build_agent(
                 payload=payload,
                 settings=settings,
@@ -346,7 +313,7 @@ async def conversation_stream(
             # Headers are already sent once streaming starts, so errors are
             # reported to the client as a final 'error' event instead of an HTTP status.
             try:
-                async with _open_checkpointer() as checkpointer:
+                async with open_checkpointer() as checkpointer:
                     streaming_agent = agent.copy(update={"checkpointer": checkpointer})
 
                     async for event in stream_agent(

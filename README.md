@@ -121,12 +121,32 @@ curl -X POST http://localhost:8000/api/v1/inference/conversation \
 
 The response includes a `thread_id`. Send it back with your next request to continue the conversation. To talk to a stored agent, replace `model` with `"agent_id": "<agent-id>"`.
 
+### Using existing tools (Open Responses)
+`POST /api/v1/responses` follows the [Open Responses](https://www.openresponses.org/specification) standard (version 2026-04-24), so clients made for it or for OpenAI's Responses API can use SynapseAPI. Set their base URL to `http://localhost:8000/api/v1` and use your API key as theirs; it is accepted as a Bearer token.
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="http://localhost:8000/api/v1", api_key="<your-api-key>")
+response = client.responses.create(
+    model="Anthropic/<model-name>",  # or "agent/<agent-id>" for a stored agent
+    input="Explain what a synapse is in one sentence.",
+)
+print(response.output_text)
+```
+
+- **Continuing:** send `previous_response_id`, or the full history as `input`. A response created with `store: false` can't be continued by ID. `store` doesn't affect Langfuse tracing.
+- **Tools:** `function` tools are run by the client. SynapseAPI runs the tools of a stored agent, and those you add to `tools` when using a model directly: `synapse:web_search`, `synapse:file_search`, `synapse:memory_search`, `synapse:skill_search` and `synapse:mcp` (with the `id` of an MCP server you have access to), e.g. `{"type": "synapse:web_search"}`. Their calls are returned as `synapse:tool_call` items.
+- **Extra setting:** `top_k`, which isn't part of the standard.
+- **Not supported:** the WebSocket transport, `/responses/compact`, item references, `background`, `max_tool_calls` and log probabilities. Image and file URLs don't work with Google and Ollama models; send base64 data instead.
+
 ## API Overview
 All endpoints are prefixed with `/api/v1`. Full interactive documentation is available at `/docs` (Swagger UI) or `/redoc` (ReDoc) while the server is running.
 
 | Area         | Endpoints                                                                 | Purpose                                         |
 |--------------|---------------------------------------------------------------------------|-------------------------------------------------|
 | Inference    | `POST /inference/conversation`, `POST /inference/conversation/stream`     | Chat with a model or a stored conversational agent |
+| Inference    | `POST /responses`                                                         | Chat through the [Open Responses](https://www.openresponses.org) standard, for use with existing tools |
 | Inference    | `POST /inference/decision`                                                | Get a decision from a stored decision agent     |
 | Inference    | `POST, GET /inference/translation`                                        | Translate text and list supported languages     |
 | Agents       | `GET /agents?agent_type=Conversational\|Decision`                         | List your agents of a type (default `Conversational`) |
