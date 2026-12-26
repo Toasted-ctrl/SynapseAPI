@@ -8,6 +8,7 @@ from database.provider_keys import (
     AIProviderKeyConflictError,
     insert_provider_key_by_provider_id,
 )
+from database.provider_records import ProviderNotFoundError
 from database.session import get_db_session
 
 from .models import (
@@ -108,6 +109,12 @@ async def admin_add_provider_key(
             api_key=key.api_key,
             expiry_days=key.expiry_days,
             created_by=admin.id,
+        )
+    except ProviderNotFoundError:
+        # Deleted by another request since the check above.
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Provider {key.provider_id} does not exist.",
         )
     except AIProviderKeyConflictError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))

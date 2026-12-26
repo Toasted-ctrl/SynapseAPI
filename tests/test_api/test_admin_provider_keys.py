@@ -15,6 +15,7 @@ from database.provider_configurations import (
     ProviderKeyRegistry,
 )
 from database.provider_keys import AIProviderKeyConflictError, AIProviderKeyRecord
+from database.provider_records import ProviderNotFoundError
 from providers.dataclasses import LangChainCon
 
 ADMIN = UserAdminRecord(id=uuid.uuid4(), is_super_admin=False)
@@ -166,6 +167,21 @@ class TestAdminAddProviderKey:
         assert exc.value.status_code == status.HTTP_404_NOT_FOUND
         insert_key.assert_not_awaited()
 
+    async def test_provider_deleted_before_insert_is_404(
+        self, session, registry, insert_key, clear_cache
+    ):
+        provider_id = registry["OpenAI"].id
+        insert_key.side_effect = ProviderNotFoundError(provider_id=provider_id)
+        body = ProviderKeyCreate(provider_id=provider_id, api_key="sk-abcdefghijk")
+
+        with pytest.raises(HTTPException) as exc:
+            await endpoint.admin_add_provider_key(
+                key=body, session=session, admin=ADMIN
+            )
+
+        assert exc.value.status_code == status.HTTP_404_NOT_FOUND
+        clear_cache.assert_not_called()
+
     async def test_provider_without_key_requirement_is_400(
         self, session, registry, insert_key
     ):
@@ -184,10 +200,9 @@ class TestAdminAddProviderKey:
     async def test_existing_unexpired_key_is_409(
         self, session, registry, insert_key, clear_cache
     ):
-        insert_key.side_effect = AIProviderKeyConflictError("already exists")
-        body = ProviderKeyCreate(
-            provider_id=registry["Anthropic"].id, api_key="sk-abcdefghijk"
-        )
+        provider_id = registry["Anthropic"].id
+        insert_key.side_effect = AIProviderKeyConflictError(provider_id=provider_id)
+        body = ProviderKeyCreate(provider_id=provider_id, api_key="sk-abcdefghijk")
 
         with pytest.raises(HTTPException) as exc:
             await endpoint.admin_add_provider_key(
@@ -195,7 +210,9 @@ class TestAdminAddProviderKey:
             )
 
         assert exc.value.status_code == status.HTTP_409_CONFLICT
-        assert exc.value.detail == "already exists"
+        assert exc.value.detail == (
+            f"Provider {provider_id} already has an unexpired API key"
+        )
         clear_cache.assert_not_called()
 
 
