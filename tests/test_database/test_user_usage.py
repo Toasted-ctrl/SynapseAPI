@@ -3,10 +3,19 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from db_helpers import make_session, params, row
+from db_helpers import (
+    FOREIGN_KEY_VIOLATION,
+    integrity_error,
+    make_session,
+    params,
+    row,
+)
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import IntegrityError
 
 from database.schemas.user_spend_limit import UserSpendLimitSchema
 from database.user_usage import (
+    USER_SPEND_LIMITS_PK,
     ModelUsageSummary,
     UserSpendLimit,
     UserSpendLimitConflictError,
@@ -100,7 +109,7 @@ class TestSelectUserSpendWithinPeriod:
 
 class TestInsertUserSpendLimitByUserId:
     async def test_inserts_and_returns_spend_limit(self):
-        session = make_session(execute=[None])
+        session = make_session()
 
         result = await insert_user_spend_limit_by_user_id(
             session=session,
@@ -118,10 +127,11 @@ class TestInsertUserSpendLimitByUserId:
         assert added.has_limit is True
         assert added.spend_limit_usd == Decimal("100.50")
         session.flush.assert_awaited_once()
-        session.refresh.assert_awaited_once_with(added)
+        session.refresh.assert_not_awaited()
+        session.execute.assert_not_awaited()
 
     async def test_supports_unlimited_limit(self):
-        session = make_session(execute=[None])
+        session = make_session()
 
         result = await insert_user_spend_limit_by_user_id(
             session=session,
@@ -135,7 +145,7 @@ class TestInsertUserSpendLimitByUserId:
         assert added.has_limit is False
 
     async def test_records_created_by_admin(self):
-        session = make_session(execute=[None])
+        session = make_session()
 
         await insert_user_spend_limit_by_user_id(
             session=session,
@@ -150,7 +160,7 @@ class TestInsertUserSpendLimitByUserId:
         assert added.updated_by == OTHER_USER_ID
 
     async def test_created_by_defaults_to_none(self):
-        session = make_session(execute=[None])
+        session = make_session()
 
         await insert_user_spend_limit_by_user_id(
             session=session,
@@ -164,10 +174,10 @@ class TestInsertUserSpendLimitByUserId:
         assert added.updated_by is None
 
     async def test_raises_conflict_when_limit_already_exists(self):
-        existing = row(user_id=USER_ID, has_limit=True, spend_limit_usd=Decimal("10"))
-        session = make_session(execute=[existing])
+        session = make_session()
+        session.flush.side_effect = integrity_error(constraint=USER_SPEND_LIMITS_PK)
 
-        with pytest.raises(UserSpendLimitConflictError, match=str(USER_ID)):
+        with pytest.raises(UserSpendLimitConflictError, match=str(USER_ID)) as exc:
             await insert_user_spend_limit_by_user_id(
                 session=session,
                 user_id=USER_ID,
@@ -175,84 +185,92 @@ class TestInsertUserSpendLimitByUserId:
                 has_limit=True,
             )
 
-        session.add.assert_not_called()
-        session.flush.assert_not_awaited()
+        assert exc.value.user_id == USER_ID
 
-    async def test_existence_check_filters_by_user_id(self):
-        session = make_session(execute=[None])
+    async def test_reraises_other_integrity_errors(self):
+        session = make_session()
+        session.flush.side_effect = integrity_error(sqlstate=FOREIGN_KEY_VIOLATION)
 
-        await insert_user_spend_limit_by_user_id(
-            session=session,
-            user_id=USER_ID,
-            spend_limit_usd=Decimal("1"),
-            has_limit=True,
-        )
-
-        assert USER_ID in params(session.execute.call_args)
-        assert OTHER_USER_ID not in params(session.execute.call_args)
+        with pytest.raises(IntegrityError):
+            await insert_user_spend_limit_by_user_id(
+                session=session,
+                user_id=USER_ID,
+                spend_limit_usd=Decimal("1"),
+                has_limit=True,
+            )
 
 
 class TestUpdateUserSpendLimitByUserId:
-    def existing_limit(self) -> UserSpendLimitSchema:
-        return UserSpendLimitSchema(
-            user_id=USER_ID, has_limit=True, spend_limit_usd=Decimal("10")
-        )
+    def updated_limit(self, **overrides) -> UserSpendLimitSchema:
+        values = dict(user_id=USER_ID, has_limit=True, spend_limit_usd=Decimal("10"))
+        return UserSpendLimitSchema(**{**values, **overrides})
 
-    async def test_updates_and_returns_spend_limit(self):
-        existing = self.existing_limit()
-        session = make_session(execute=[existing])
+    async def test_updates_in_one_statement_and_returns_spend_limit(self):
+        updated = self.updated_limit(has_limit=False, spend_limit_usd=Decimal("200"))
+        session = make_session(execute=[None, updated])
 
         result = await update_user_spend_limit_by_user_id(
             session=session,
             user_id=USER_ID,
             spend_limit_usd=Decimal("200"),
             has_limit=False,
-            updated_by=OTHER_USER_ID,
         )
 
         assert result == UserSpendLimit(
             user_id=USER_ID, has_limit=False, spend_limit_usd=Decimal("200")
         )
-        assert existing.has_limit is False
-        assert existing.spend_limit_usd == Decimal("200")
-        assert existing.updated_by == OTHER_USER_ID
-        session.flush.assert_awaited_once()
-        session.refresh.assert_awaited_once_with(existing)
+        statement = session.execute.await_args.args[0]
+        sql = str(statement.compile(dialect=postgresql.dialect()))
+        assert sql.startswith("UPDATE user_spend_limits SET")
+        assert "RETURNING" in sql
+        assert USER_ID in params(session.execute.await_args)
+        assert session.execute.await_count == 2
+        session.refresh.assert_not_awaited()
 
-    async def test_partial_update_leaves_other_fields_unchanged(self):
-        existing = self.existing_limit()
-        session = make_session(execute=[existing])
+    @pytest.mark.parametrize("admin_id", [OTHER_USER_ID, None])
+    async def test_passes_admin_to_the_audit_trigger(self, admin_id):
+        session = make_session(execute=[None, self.updated_limit()])
+
+        await update_user_spend_limit_by_user_id(
+            session=session, user_id=USER_ID, has_limit=True, updated_by=admin_id
+        )
+
+        audit, update = session.execute.await_args_list
+        assert params(audit) == ["app.admin_id", str(admin_id or ""), True]
+        # The trigger sets updated_by, and would overwrite a value set here.
+        assert "updated_by" not in update.args[0].compile().params
+
+    async def test_updates_only_given_fields(self):
+        session = make_session(execute=[None, self.updated_limit()])
+
+        await update_user_spend_limit_by_user_id(
+            session=session, user_id=USER_ID, spend_limit_usd=Decimal("0")
+        )
+
+        bound = session.execute.await_args.args[0].compile().params
+        assert bound["spend_limit_usd"] == Decimal("0")
+        assert "has_limit" not in bound
+
+    async def test_only_reads_when_no_fields_given(self):
+        session = make_session(execute=[self.updated_limit()])
 
         result = await update_user_spend_limit_by_user_id(
-            session=session, user_id=USER_ID, spend_limit_usd=Decimal("99")
+            session=session, user_id=USER_ID, updated_by=OTHER_USER_ID
         )
 
-        assert result == UserSpendLimit(
-            user_id=USER_ID, has_limit=True, spend_limit_usd=Decimal("99")
-        )
-        assert existing.has_limit is True
-        assert existing.updated_by is None
+        assert result.spend_limit_usd == Decimal("10")
+        session.execute.assert_awaited_once()
 
-    async def test_raises_not_found_when_no_limit_configured(self):
-        session = make_session(execute=[None])
+    @pytest.mark.parametrize(
+        ("fields", "rows"), [({"has_limit": False}, [None, None]), ({}, [None])]
+    )
+    async def test_raises_not_found_when_no_limit_configured(self, fields, rows):
+        session = make_session(execute=rows)
 
         with pytest.raises(UserSpendLimitNotFoundError, match=str(USER_ID)):
             await update_user_spend_limit_by_user_id(
-                session=session, user_id=USER_ID, spend_limit_usd=Decimal("200")
+                session=session, user_id=USER_ID, **fields
             )
-
-        session.flush.assert_not_awaited()
-        session.refresh.assert_not_awaited()
-
-    async def test_select_filters_by_user_id(self):
-        session = make_session(execute=[self.existing_limit()])
-
-        await update_user_spend_limit_by_user_id(
-            session=session, user_id=USER_ID, has_limit=False
-        )
-
-        assert USER_ID in params(session.execute.call_args)
-        assert OTHER_USER_ID not in params(session.execute.call_args)
 
 
 class TestSelectUserSpendLimitByUserId:
