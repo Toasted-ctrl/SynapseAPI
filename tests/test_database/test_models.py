@@ -3,10 +3,18 @@ from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from db_helpers import make_session, params, row
+from db_helpers import (
+    FOREIGN_KEY_VIOLATION,
+    integrity_error,
+    make_session,
+    params,
+    row,
+)
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import IntegrityError
 
 from database.provider_models import (
-    ProviderModelExistsError,
+    ProviderModelConflictError,
     ProviderModelNotFoundError,
     ProviderModelRecord,
     delete_provider_model,
@@ -125,7 +133,7 @@ class TestInsertProviderModel:
     )
 
     async def test_inserts_model(self):
-        session = make_session(scalar=["Anthropic"], execute=[None])
+        session = make_session(scalar=["Anthropic"])
 
         result = await insert_provider_model(session=session, **self.KWARGS)
 
@@ -135,12 +143,13 @@ class TestInsertProviderModel:
         assert added.model_id == "claude-opus-5-5"
         assert added.name == "Claude Opus 5.5"
         assert added.is_active is True
-        session.refresh.assert_awaited_once_with(added)
+        session.refresh.assert_not_awaited()
+        session.execute.assert_not_awaited()
         assert result.provider_name == "Anthropic"
         assert result.model_id == "claude-opus-5-5"
 
     async def test_can_insert_disabled(self):
-        session = make_session(scalar=["Anthropic"], execute=[None])
+        session = make_session(scalar=["Anthropic"])
 
         result = await insert_provider_model(
             session=session, is_active=False, **self.KWARGS
@@ -150,17 +159,15 @@ class TestInsertProviderModel:
         assert result.is_active is False
 
     async def test_generates_id_when_not_given(self):
-        session = make_session(scalar=["Anthropic"], execute=[None])
+        session = make_session(scalar=["Anthropic"])
 
         await insert_provider_model(session=session, **self.KWARGS)
 
-        # Only the Provider lookup: no ID collision check without a given ID.
-        session.scalar.assert_awaited_once()
         assert isinstance(session.added[0].id, uuid.UUID)
 
     async def test_inserts_with_given_id(self):
         model_uuid = uuid.uuid4()
-        session = make_session(scalar=["Anthropic", None], execute=[None])
+        session = make_session(scalar=["Anthropic"])
 
         result = await insert_provider_model(
             session=session, id=model_uuid, **self.KWARGS
@@ -168,16 +175,6 @@ class TestInsertProviderModel:
 
         assert session.added[0].id == model_uuid
         assert result.id == model_uuid
-        assert params(session.scalar.await_args) == [model_uuid]
-
-    async def test_raises_when_given_id_taken(self):
-        model_uuid = uuid.uuid4()
-        session = make_session(scalar=["Anthropic", "gpt-5.5"], execute=[None])
-
-        with pytest.raises(ProviderModelExistsError, match=str(model_uuid)):
-            await insert_provider_model(session=session, id=model_uuid, **self.KWARGS)
-
-        assert session.added == []
 
     async def test_raises_when_provider_missing(self):
         session = make_session(scalar=[None])
@@ -187,24 +184,31 @@ class TestInsertProviderModel:
 
         assert session.added == []
 
-    async def test_raises_when_provider_already_has_model(self):
-        session = make_session(scalar=["Anthropic"], execute=[_model_row()])
+    @pytest.mark.parametrize(
+        "constraint", ["provider_models_pkey", "uq_provider_models_provider_model"]
+    )
+    async def test_raises_conflict_on_any_unique_violation(self, constraint):
+        model_uuid = uuid.uuid4()
+        session = make_session(scalar=["Anthropic"])
+        session.flush.side_effect = integrity_error(constraint=constraint)
 
-        with pytest.raises(ProviderModelExistsError, match="claude-opus-5-5"):
+        with pytest.raises(ProviderModelConflictError, match="claude-opus-5-5") as exc:
+            await insert_provider_model(session=session, id=model_uuid, **self.KWARGS)
+
+        assert exc.value.id == model_uuid
+        assert exc.value.provider_name == "Anthropic"
+        assert str(model_uuid) in str(exc.value)
+
+    async def test_reraises_other_integrity_errors(self):
+        session = make_session(scalar=["Anthropic"])
+        session.flush.side_effect = integrity_error(sqlstate=FOREIGN_KEY_VIOLATION)
+
+        with pytest.raises(IntegrityError):
             await insert_provider_model(session=session, **self.KWARGS)
-
-        assert session.added == []
-
-    async def test_duplicate_check_is_per_provider(self):
-        session = make_session(scalar=["Anthropic"], execute=[None])
-
-        await insert_provider_model(session=session, **self.KWARGS)
-
-        assert params(session.execute.await_args) == [PROVIDER_ID, "claude-opus-5-5"]
 
     async def test_records_creating_user(self):
         user_id = uuid.uuid4()
-        session = make_session(scalar=["Anthropic"], execute=[None])
+        session = make_session(scalar=["Anthropic"])
 
         await insert_provider_model(session=session, created_by=user_id, **self.KWARGS)
 
@@ -213,7 +217,7 @@ class TestInsertProviderModel:
         assert added.updated_by == user_id
 
     async def test_leaves_audit_fields_to_database_without_user(self):
-        session = make_session(scalar=["Anthropic"], execute=[None])
+        session = make_session(scalar=["Anthropic"])
 
         await insert_provider_model(session=session, **self.KWARGS)
 
@@ -223,59 +227,70 @@ class TestInsertProviderModel:
 
 
 class TestUpdateProviderModel:
-    async def test_disables_model(self):
-        m = _model_row()
+    async def test_returns_updated_record_from_a_single_update(self):
+        m = _model_row(is_active=False)
         session = _execute_returning(one_or_none=(m, "Anthropic"))
 
         result = await update_provider_model(session=session, id=m.id, is_active=False)
 
-        assert m.is_active is False
-        assert m.name == "Claude Opus 5.5"
+        assert result.id == m.id
         assert result.is_active is False
         assert result.provider_name == "Anthropic"
-        session.flush.assert_awaited_once()
+        assert result.updated_at == m.updated_at
+        _audit, update = session.execute.await_args_list
+        sql = str(update.args[0].compile(dialect=postgresql.dialect()))
+        assert sql.startswith("UPDATE provider_models SET is_active=")
+        assert "FROM provider_records" in sql
+        assert "RETURNING" in sql
+        session.refresh.assert_not_awaited()
 
     async def test_updates_only_given_fields(self):
-        m = _model_row(is_active=False)
+        m = _model_row()
         session = _execute_returning(one_or_none=(m, "Anthropic"))
 
         await update_provider_model(
             session=session, id=m.id, name="Opus 5.5", expertise="system_one"
         )
 
-        assert m.name == "Opus 5.5"
-        assert m.expertise == "system_one"
-        assert m.is_active is False
+        bound = session.execute.await_args.args[0].compile().params
+        assert bound["name"] == "Opus 5.5"
+        assert bound["expertise"] == "system_one"
+        assert "is_active" not in bound
 
-    async def test_records_updating_admin(self):
-        user_id = uuid.uuid4()
+    async def test_only_reads_when_no_fields_given(self):
+        m = _model_row()
+        session = _execute_returning(one_or_none=(m, "Anthropic"))
+
+        result = await update_provider_model(session=session, id=m.id)
+
+        assert result.id == m.id
+        session.execute.assert_awaited_once()
+        assert str(session.execute.await_args.args[0]).startswith("SELECT")
+
+    @pytest.mark.parametrize("with_admin", [True, False])
+    async def test_sets_audit_admin_before_the_update(self, with_admin):
+        admin_id = uuid.uuid4() if with_admin else None
         m = _model_row()
         session = _execute_returning(one_or_none=(m, "Anthropic"))
 
         await update_provider_model(
-            session=session, id=m.id, is_active=False, updated_by=user_id
+            session=session, id=m.id, is_active=False, updated_by=admin_id
         )
 
         # The audit trigger copies this setting into updated_by.
-        assert params(session.execute.await_args) == [
+        assert params(session.execute.await_args_list[0]) == [
             "app.admin_id",
-            str(user_id),
+            str(admin_id) if admin_id else "",
             True,
         ]
 
-    async def test_marks_system_change_without_admin(self):
-        m = _model_row()
-        session = _execute_returning(one_or_none=(m, "Anthropic"))
-
-        await update_provider_model(session=session, id=m.id, is_active=False)
-
-        assert params(session.execute.await_args) == ["app.admin_id", "", True]
-
-    async def test_raises_when_not_found(self):
+    @pytest.mark.parametrize("fields", [{"name": "x"}, {}])
+    async def test_raises_when_not_found(self, fields):
         session = _execute_returning(one_or_none=None)
+        model_uuid = uuid.uuid4()
 
-        with pytest.raises(ProviderModelNotFoundError):
-            await update_provider_model(session=session, id=uuid.uuid4(), name="x")
+        with pytest.raises(ProviderModelNotFoundError, match=str(model_uuid)):
+            await update_provider_model(session=session, id=model_uuid, **fields)
 
 
 class TestDeleteProviderModel:
@@ -301,7 +316,7 @@ class TestDeleteProviderModel:
 class TestSelectProviderModelUuidByModelId:
     async def test_returns_model_uuid(self):
         model_uuid = uuid.uuid4()
-        session = make_session(execute=[PROVIDER_ID, model_uuid])
+        session = make_session(execute=[(PROVIDER_ID, model_uuid)])
 
         result = await select_provider_model_uuid_by_model_id(
             session=session, provider_name="Anthropic", model_id="claude-opus-5-5"
@@ -310,15 +325,14 @@ class TestSelectProviderModelUuidByModelId:
         assert result == model_uuid
 
     async def test_filters_on_provider_and_model_id(self):
-        session = make_session(execute=[PROVIDER_ID, uuid.uuid4()])
+        session = make_session(execute=[(PROVIDER_ID, uuid.uuid4())])
 
         await select_provider_model_uuid_by_model_id(
             session=session, provider_name="Anthropic", model_id="claude-opus-5-5"
         )
 
-        provider_call, model_call = session.execute.await_args_list
-        assert params(provider_call) == ["Anthropic"]
-        assert params(model_call) == [PROVIDER_ID, "claude-opus-5-5"]
+        session.execute.assert_awaited_once()
+        assert params(session.execute.await_args) == ["claude-opus-5-5", "Anthropic"]
 
     async def test_raises_when_provider_missing(self):
         session = make_session(execute=[None])
@@ -331,7 +345,7 @@ class TestSelectProviderModelUuidByModelId:
         session.execute.assert_awaited_once()
 
     async def test_raises_when_model_missing(self):
-        session = make_session(execute=[PROVIDER_ID, None])
+        session = make_session(execute=[(PROVIDER_ID, None)])
 
         with pytest.raises(ProviderModelNotFoundError, match="claude-opus-5-5"):
             await select_provider_model_uuid_by_model_id(

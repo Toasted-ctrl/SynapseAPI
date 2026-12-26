@@ -3,29 +3,53 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import and_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
 
 from ._audit import set_audit_admin
-from .provider_records import ProviderNotFoundError, select_provider_id_by_provider_name
+from ._integrity import is_unique_violation
+from .provider_records import ProviderNotFoundError
 from .schemas.provider_models import ProviderModelSchema
 from .schemas.provider_records import ProviderSchema
 
 log = get_logger()
 
 
-class ProviderModelExistsError(ValueError):
-    """Raised when a Provider already has a ProviderModel with the same model_id."""
+class ProviderModelConflictError(Exception):
+    """Raised when a Provider already has a ProviderModel with the same model_id, or
+    when the given ID is already used by another ProviderModel."""
 
-    pass
+    def __init__(self, model_id: str, provider_name: str, id: UUID | None = None):
+        self.model_id = model_id
+        self.provider_name = provider_name
+        self.id = id
+        message = f"Model '{model_id}' for Provider '{provider_name}'"
+        if id is not None:
+            message += f" or Provider model with ID '{id}'"
+        super().__init__(f"{message} already exists")
 
 
-class ProviderModelNotFoundError(ValueError):
-    """Raised when a ProviderModel with the given ID does not exist."""
+class ProviderModelNotFoundError(Exception):
+    """Raised when a ProviderModel cannot be found, either by its ID or by its
+    model_id and Provider name."""
 
-    pass
+    def __init__(
+        self,
+        id: UUID | None = None,
+        model_id: str | None = None,
+        provider_name: str | None = None,
+    ):
+        self.id = id
+        self.model_id = model_id
+        self.provider_name = provider_name
+        super().__init__(
+            f"Provider model with ID {id} does not exist"
+            if id is not None
+            else f"Could not find Model '{model_id}' for Provider '{provider_name}'"
+        )
 
 
 @dataclass(frozen=True)
@@ -67,6 +91,22 @@ def _to_record(m: ProviderModelSchema, provider_name: str) -> ProviderModelRecor
         created_at=m.created_at,
         updated_at=m.updated_at,
     )
+
+
+async def _select_model_with_provider_name_by_id(
+    session: AsyncSession, id: UUID
+) -> tuple[ProviderModelSchema, str]:
+    """Raises ProviderModelNotFoundError if no ProviderModel with this ID exists."""
+    row = (
+        await session.execute(
+            select(ProviderModelSchema, ProviderSchema.name)
+            .join(ProviderSchema, ProviderModelSchema.provider_id == ProviderSchema.id)
+            .where(ProviderModelSchema.id == id)
+        )
+    ).one_or_none()
+    if row is None:
+        raise ProviderModelNotFoundError(id=id)
+    return row[0], row[1]
 
 
 async def select_provider_models(
@@ -135,37 +175,21 @@ async def insert_provider_model(
     id pins the record's ID (e.g. init scripts keeping IDs stable across environments);
     a new one is generated when None.
 
+    Uniqueness is enforced by the database, so there is no separate existence check.
+    Wrap the call in a savepoint (session.begin_nested()) to keep using the session
+    after a conflict.
+
     Raises:
         ProviderNotFoundError: If the Provider does not exist.
-        ProviderModelExistsError: If the Provider already has a model with this model_id,
+        ProviderModelConflictError: If the Provider already has a model with this model_id,
             or a model with the given id already exists.
+        IntegrityError: Any other integrity violation, re-raised unchanged.
     """
     provider_name = await session.scalar(
         select(ProviderSchema.name).where(ProviderSchema.id == provider_id)
     )
     if provider_name is None:
         raise ProviderNotFoundError(provider_id=provider_id)
-    existing = (
-        await session.execute(
-            select(ProviderModelSchema).where(
-                ProviderModelSchema.provider_id == provider_id,
-                ProviderModelSchema.model_id == model_id,
-            )
-        )
-    ).scalar_one_or_none()
-    if existing:
-        raise ProviderModelExistsError(
-            f"Model '{model_id}' already exists for Provider '{provider_name}' "
-            f"with expertise '{existing.expertise}'"
-        )
-    if id is not None:
-        taken_by = await session.scalar(
-            select(ProviderModelSchema.model_id).where(ProviderModelSchema.id == id)
-        )
-        if taken_by is not None:
-            raise ProviderModelExistsError(
-                f"Model ID {id} is already used by model '{taken_by}'"
-            )
     model = ProviderModelSchema(
         **({"id": id} if id is not None else {}),
         provider_id=provider_id,
@@ -177,25 +201,19 @@ async def insert_provider_model(
         updated_by=created_by,
     )
     session.add(model)
-    await session.flush()
-    await session.refresh(model)
+    try:
+        # Also loads created_at and updated_at, through INSERT ... RETURNING.
+        await session.flush()
+    except IntegrityError as e:
+        # Any unique constraint: re-inserting a model with a fixed ID violates several
+        # at once, and Postgres only reports the first.
+        if is_unique_violation(e):
+            raise ProviderModelConflictError(
+                model_id=model_id, provider_name=provider_name, id=id
+            ) from e
+        raise
     log.info(f"Model '{model_id}' ({expertise}) added for Provider '{provider_name}'.")
     return _to_record(model, provider_name)
-
-
-async def _get_provider_model_with_provider_name(
-    session: AsyncSession, id: UUID
-) -> tuple[ProviderModelSchema, str]:
-    row = (
-        await session.execute(
-            select(ProviderModelSchema, ProviderSchema.name)
-            .join(ProviderSchema, ProviderModelSchema.provider_id == ProviderSchema.id)
-            .where(ProviderModelSchema.id == id)
-        )
-    ).one_or_none()
-    if row is None:
-        raise ProviderModelNotFoundError(f"Provider model with ID {id} does not exist.")
-    return row[0], row[1]
 
 
 async def update_provider_model(
@@ -211,21 +229,42 @@ async def update_provider_model(
     updated_by is the ID of the Admin making the change, None for a system change. The
     database trigger writes it to `updated_by`, along with the database role.
 
+    The update is a single UPDATE ... RETURNING statement, which also returns the
+    updated_at set by the trigger. Nothing is written when no fields are given.
+
     Raises:
         ProviderModelNotFoundError: If no ProviderModel with this ID exists.
     """
-    model, provider_name = await _get_provider_model_with_provider_name(session, id)
-    if name is not None:
-        model.name = name
-    if expertise is not None:
-        model.expertise = expertise
-    if is_active is not None:
-        model.is_active = is_active
+    changes = {
+        column: value
+        for column, value in (
+            ("name", name),
+            ("expertise", expertise),
+            ("is_active", is_active),
+        )
+        if value is not None
+    }
+    if not changes:
+        return _to_record(*await _select_model_with_provider_name_by_id(session, id))
     await set_audit_admin(session, updated_by)
-    await session.flush()
-    await session.refresh(model)
-    log.info(f"Model '{model.model_id}' updated for Provider '{provider_name}'.")
-    return _to_record(model, provider_name)
+    row = (
+        await session.execute(
+            update(ProviderModelSchema)
+            .where(
+                ProviderModelSchema.id == id,
+                ProviderModelSchema.provider_id == ProviderSchema.id,
+            )
+            .values(**changes)
+            .returning(ProviderModelSchema, ProviderSchema.name)
+        )
+    ).one_or_none()
+    if row is None:
+        raise ProviderModelNotFoundError(id=id)
+    record = _to_record(row[0], row[1])
+    log.info(
+        f"Model '{record.model_id}' updated for Provider '{record.provider_name}'."
+    )
+    return record
 
 
 async def delete_provider_model(session: AsyncSession, id: UUID) -> ProviderModelRecord:
@@ -234,7 +273,7 @@ async def delete_provider_model(session: AsyncSession, id: UUID) -> ProviderMode
     Raises:
         ProviderModelNotFoundError: If no ProviderModel with this ID exists.
     """
-    model, provider_name = await _get_provider_model_with_provider_name(session, id)
+    model, provider_name = await _select_model_with_provider_name_by_id(session, id)
     record = _to_record(model, provider_name)
     await session.delete(model)
     log.info(f"Model '{model.model_id}' deleted for Provider '{provider_name}'.")
@@ -256,19 +295,23 @@ async def select_provider_model_uuid_by_model_id(
         ProviderNotFoundError: If no Provider with this name exists.
         ProviderModelNotFoundError: If the Provider has no model with this model_id.
     """
-    provider_id = await select_provider_id_by_provider_name(
-        session=session, name=provider_name
-    )
-    model_uuid = (
+    # Outer join, to tell an unknown Provider (no row) from an unknown model (NULL).
+    row = (
         await session.execute(
-            select(ProviderModelSchema.id).where(
-                ProviderModelSchema.provider_id == provider_id,
-                ProviderModelSchema.model_id == model_id,
+            select(ProviderSchema.id, ProviderModelSchema.id)
+            .outerjoin(
+                ProviderModelSchema,
+                and_(
+                    ProviderModelSchema.provider_id == ProviderSchema.id,
+                    ProviderModelSchema.model_id == model_id,
+                ),
             )
+            .where(ProviderSchema.name == provider_name)
         )
-    ).scalar_one_or_none()
+    ).one_or_none()
+    if row is None:
+        raise ProviderNotFoundError(provider_name=provider_name)
+    _, model_uuid = row
     if model_uuid is None:
-        raise ProviderModelNotFoundError(
-            f"Could not find Model '{model_id}' for Provider '{provider_name}'"
-        )
+        raise ProviderModelNotFoundError(model_id=model_id, provider_name=provider_name)
     return model_uuid

@@ -373,19 +373,3 @@ async def select_provider_record_by_name(
         mac_address=r.mac_address,
         host=r.host,
     )
-
-
-async def select_provider_id_by_provider_name(session: AsyncSession, name: str) -> UUID:
-    """Returns the ID of the Provider with the given name.
-
-    Raises:
-        ProviderNotFoundError: If no Provider with this name exists.
-    """
-    provider_id = (
-        await session.execute(
-            select(ProviderSchema.id).where(ProviderSchema.name == name)
-        )
-    ).scalar_one_or_none()
-    if provider_id is None:
-        raise ProviderNotFoundError(provider_name=name)
-    return provider_id

@@ -19,7 +19,6 @@ from database.provider_records import (
     delete_provider_record_by_id,
     insert_provider_record,
     select_all_provider_records,
-    select_provider_id_by_provider_name,
     select_provider_record_by_name,
     update_provider_record,
 )
@@ -541,23 +540,3 @@ class TestSelectProviderRecordByName:
 
         with pytest.raises(ProviderNotFoundError, match="Grok / xAI"):
             await select_provider_record_by_name(name="Grok / xAI", session=session)
-
-
-@pytest.mark.asyncio
-class TestSelectProviderIdByProviderName:
-    async def test_returns_provider_id(self):
-        provider_id = uuid.uuid4()
-        session = make_session(execute=[provider_id])
-
-        result = await select_provider_id_by_provider_name(
-            session=session, name="Anthropic"
-        )
-
-        assert result == provider_id
-        assert params(session.execute.await_args) == ["Anthropic"]
-
-    async def test_raises_when_missing(self):
-        session = make_session(execute=[None])
-
-        with pytest.raises(ProviderNotFoundError, match="Anthropic"):
-            await select_provider_id_by_provider_name(session=session, name="Anthropic")
