@@ -43,7 +43,7 @@ from database.provider_configurations import (
     ProviderKeyRegistry,
 )
 from database.session import get_db_session
-from providers import agent as agent_module
+from inference import agent as agent_module
 from providers.dataclasses import LangChainCon
 
 pytestmark = pytest.mark.asyncio

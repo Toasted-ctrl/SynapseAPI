@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
-from providers.agent import _drop_empty_text_blocks, _without_empty_text
+from inference.agent import _drop_empty_text_blocks, _without_empty_text
 
 THINKING = {"type": "thinking", "thinking": "", "signature": "sig", "index": 0}
 

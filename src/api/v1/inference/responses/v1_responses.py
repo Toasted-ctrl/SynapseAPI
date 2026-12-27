@@ -30,15 +30,15 @@ from database.provider_configurations import select_all_provider_configurations
 from database.provider_models import select_provider_model_uuid_by_model_id
 from database.session import get_db_session
 from database.user import UserIdentity
-from providers.agent import RunUsageHandler, build_agent_model, stream_agent_messages
-from providers.dataclasses import LangChainCon
-from providers.open_responses.messages import (
+from inference.agent import RunUsageHandler, build_agent_model, stream_agent_messages
+from inference.open_responses.messages import (
     InvalidInputError,
     to_messages,
     validate_messages,
 )
-from providers.open_responses.middleware import OpenResponsesMiddleware
-from providers.open_responses.stream import Event, ResponseStream
+from inference.open_responses.middleware import OpenResponsesMiddleware
+from inference.open_responses.stream import Event, ResponseStream
+from providers.dataclasses import LangChainCon
 from tools.get_tools import get_agent_tools
 
 from .errors import OpenResponsesError, OpenResponsesRoute, to_open_responses_error
