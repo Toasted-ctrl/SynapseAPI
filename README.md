@@ -17,7 +17,7 @@
 > One self-hostable API for many LLM providers, with agents, memory, RAG and tools built in.
 
 > [!NOTE]
-> This document was last reviewed on 2026-12-23.
+> This document was last reviewed on 2026-12-27.
 
 SynapseAPI is a lightweight gateway that sits between your apps and the LLM providers you use. Your apps talk to a single, unified API, and SynapseAPI handles the rest: authentication, provider keys, agents, tool use, and retrieval over your own documents. It is designed to run comfortably on low-end, self-hosted hardware.
 
@@ -33,10 +33,11 @@ Every client authenticates with an API key. There are three client types:
 - `service_account`: an automated integration, such as a scheduler, that acts as its own user. No login required.
 
 **Inference**
-- Chat completion (regular and streaming) through a single API, regardless of provider.
+- Chat (regular and streaming) through a single API, regardless of provider, following the [Open Responses](https://www.openresponses.org) standard.
 - Decisions from a stored decision agent, by passing its `agent_id` and a state (currently Melious only).
 - Provider API keys are configured once by an admin and shared by all users, so users don't need keys of their own.
 - Local Ollama instances can be added as a provider.
+- OpenAI models that use the Responses API are called with `store: false`, so OpenAI doesn't keep the conversations. SynapseAPI stores them in your own database instead.
 
 **Usage & Cost Tracking**
 - Token usage (input, cached input and output) is recorded for every conversation run (streamed and non-streamed) and every decision.
@@ -140,7 +141,39 @@ print(response.output_text)
 - **Continuing:** send `previous_response_id`, or the full history as `input`. A response created with `store: false` can't be continued by ID. `store` doesn't affect Langfuse tracing.
 - **Tools:** `function` tools are run by the client. SynapseAPI runs the tools of a stored agent, and those you add to `tools` when using a model directly: `synapse:web_search`, `synapse:file_search`, `synapse:memory_search`, `synapse:skill_search` and `synapse:mcp` (with the `id` of an MCP server you have access to), e.g. `{"type": "synapse:web_search"}`. Their calls are returned as `synapse:tool_call` items.
 - **Extra setting:** `top_k`, which isn't part of the standard.
-- **Not supported:** the WebSocket transport, `/responses/compact`, item references, `background`, `max_tool_calls` and log probabilities. Image and file URLs don't work with Google and Ollama models; send base64 data instead.
+- **OpenAI only:** `reasoning`, `text.verbosity`, `presence_penalty` and `frequency_penalty`. Other models reject the penalties and ignore the rest.
+- **Not supported:** the WebSocket transport, `/responses/compact`, item references, `background`, `max_tool_calls`, log probabilities and encrypted reasoning (`reasoning.encrypted_content` in `include` is ignored). Image and file URLs don't work with Google and Ollama models; send base64 data instead.
+
+### Using with opencode
+[opencode](https://opencode.ai) can use SynapseAPI as a custom provider. Add it to `~/.config/opencode/opencode.json`, or to an `opencode.json` in your project:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "synapse": {
+      "npm": "@ai-sdk/openai",
+      "name": "SynapseAPI",
+      "options": {
+        "baseURL": "http://localhost:8000/api/v1",
+        "apiKey": "{env:SYNAPSE_API_KEY}"
+      },
+      "models": {
+        "Anthropic/<model-name>": {
+          "name": "Claude via SynapseAPI",
+          "limit": { "context": 200000, "output": 32000 }
+        },
+        "agent/<agent-id>": { "name": "My SynapseAPI agent" }
+      }
+    }
+  }
+}
+```
+
+- `@ai-sdk/openai` makes opencode use `/responses`. `@ai-sdk/openai-compatible` uses Chat Completions, which SynapseAPI doesn't offer.
+- The model keys are SynapseAPI's model names, `<provider>/<model>` as listed by `GET /providers/models`, or `agent/<agent-id>` for a stored agent.
+- A `user_cli` client suits opencode. Set its API key in `SYNAPSE_API_KEY`, or add it with opencode's `/connect` command (choose **Other** and use the provider ID `synapse`) and leave out `apiKey`.
+- opencode sends the full conversation with every request and `store: false`, so its responses aren't stored by SynapseAPI. Their token usage and cost are still recorded.
 
 ## API Overview
 All endpoints are prefixed with `/api/v1`. Full interactive documentation is available at `/docs` (Swagger UI) or `/redoc` (ReDoc) while the server is running.
