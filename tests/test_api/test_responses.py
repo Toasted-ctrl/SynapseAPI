@@ -31,9 +31,9 @@ from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
 from openai import AsyncOpenAI
 
+from api.v1.inference.responses import helpers
+from api.v1.inference.responses import v1_responses as endpoint
 from api.v1.playground.models import AgentConfigurationRead
-from api.v1.responses import helpers
-from api.v1.responses import v1_responses as endpoint
 from auth import client as auth_client
 from auth.user import authenticate_bearer_user
 from database.agent import AgentNotFoundError

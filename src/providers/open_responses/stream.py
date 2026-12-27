@@ -15,7 +15,7 @@ from langchain_core.messages import (
 )
 from langchain_core.messages.ai import UsageMetadata
 
-from api.v1.responses.models import (
+from api.v1.inference.responses.models import (
     SERVER_TOOL_CALL_TYPE,
     ErrorDetail,
     IncompleteDetails,

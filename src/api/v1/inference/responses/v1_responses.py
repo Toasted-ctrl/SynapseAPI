@@ -267,7 +267,7 @@ async def _sse(run: _Run) -> AsyncGenerator[str]:
 
 @router.post(
     "/responses",
-    tags=["Open Responses"],
+    tags=["Inference / Open Responses"],
     response_model=ResponseRead,
     responses={
         200: {

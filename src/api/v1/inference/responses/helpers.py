@@ -7,13 +7,6 @@ from langchain_core.messages import BaseMessage
 from langchain_core.tools import BaseTool
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.v1.inference.helpers import (
-    ConversationSettings,
-    ensure_mcp_access,
-    open_checkpointer,
-)
-from api.v1.inference.models import ClientToolCreate
-from api.v1.playground.models import AgentModel, AgentModelParameters, AgentTools
 from database.agent import AgentNotFoundError, get_agent_configuration
 from database.message_run_content import (
     MessageRunNotFoundError,
@@ -22,6 +15,13 @@ from database.message_run_content import (
 from database.provider_configurations import ProviderKeyRegistry
 from providers.dataclasses import LangChainCon
 
+from ...inference.helpers import (
+    ConversationSettings,
+    ensure_mcp_access,
+    open_checkpointer,
+)
+from ...inference.models import ClientToolCreate
+from ...playground.models import AgentModel, AgentModelParameters, AgentTools
 from .errors import OpenResponsesError
 from .models import (
     AllowedTools,

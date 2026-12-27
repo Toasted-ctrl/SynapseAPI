@@ -16,7 +16,7 @@ from langchain_core.messages import (
     ToolMessage,
 )
 
-from api.v1.responses.models import (
+from api.v1.inference.responses.models import (
     CompactionItem,
     ContentPart,
     FunctionCallItem,
