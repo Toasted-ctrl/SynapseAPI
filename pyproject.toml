@@ -1,6 +1,6 @@
 [project]
 name = "synapse-api"
-version = "0.9.0"
+version = "0.9.1"
 description = "SynapseAPI: an API that functions as a general gateway for multiple providers (e.g., Ollama, Anthropic)."
 readme = "README.md"
 requires-python = ">=3.14"
@@ -40,7 +40,7 @@ dependencies = [
 packages = ["src"]
 
 [tool.mypy]
-python_version = "3.14"
+python_version = "3.15"
 plugins = ["pydantic.mypy"]
 ignore_missing_imports = true
 
@@ -54,7 +54,7 @@ filterwarnings = [
 
 [tool.ruff]
 line-length = 88
-target-version = "py314"
+target-version = "py315"
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = [

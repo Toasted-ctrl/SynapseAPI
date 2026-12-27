@@ -18,7 +18,7 @@ Setup takes several steps, because the application needs a database, a client wi
 
 You always need:
 
-- Python 3.14
+- Python 3.15
 - [uv](https://docs.astral.sh/uv/)
 - PostgreSQL
 - Redis 6+

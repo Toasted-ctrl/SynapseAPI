@@ -1,6 +1,6 @@
 # SynapseAPI
 
-![Python](https://img.shields.io/badge/python-3.14-blue?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/python-3.15-blue?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![LangChain](https://img.shields.io/badge/LangChain-1C3C3C?logo=langchain&logoColor=white)
 ![Langfuse](https://img.shields.io/badge/Langfuse-5B2EFF?style=flat-square)
