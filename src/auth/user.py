@@ -1,7 +1,7 @@
 from fastapi import Cookie, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.client import authenticate_client
+from auth.client import authenticate_bearer_client, authenticate_client
 from core.logging import get_logger
 from database.client import ClientIdentity, ClientType
 from database.session import get_db_session
@@ -20,10 +20,8 @@ from database.user_sessions import (
 log = get_logger()
 
 
-async def authenticate_user(
-    client: ClientIdentity = Depends(authenticate_client),
-    session: AsyncSession = Depends(get_db_session),
-    session_id: str | None = Cookie(default=None),
+async def _resolve_user(
+    client: ClientIdentity, session: AsyncSession, session_id: str | None
 ) -> UserIdentity:
     """Resolves an authenticated ClientIdentity to a UserIdentity.
     Returns UserIdentity if valid, otherwise raises HTTPException."""
@@ -70,3 +68,22 @@ async def authenticate_user(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Unexpected error. Please contact your administrator.",
             )
+
+
+async def authenticate_user(
+    client: ClientIdentity = Depends(authenticate_client),
+    session: AsyncSession = Depends(get_db_session),
+    session_id: str | None = Cookie(default=None),
+) -> UserIdentity:
+    """Returns the User of a client that sent its key in the X-API-Key header."""
+    return await _resolve_user(client=client, session=session, session_id=session_id)
+
+
+async def authenticate_bearer_user(
+    client: ClientIdentity = Depends(authenticate_bearer_client),
+    session: AsyncSession = Depends(get_db_session),
+    session_id: str | None = Cookie(default=None),
+) -> UserIdentity:
+    """Returns the User of a client that sent its key as a Bearer token, or in the
+    X-API-Key header."""
+    return await _resolve_user(client=client, session=session, session_id=session_id)

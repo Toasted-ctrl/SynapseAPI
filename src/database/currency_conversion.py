@@ -19,7 +19,7 @@ class ExchangeRateUnavailableError(LookupError):
     """Raised when no exchange rate can be fetched or found in the database."""
 
 
-def _rate_query(rate_date: date, base: str, quote: str) -> Select[tuple[Decimal]]:
+def _rate_query(rate_date: date, base: str, quote: str) -> Select[Decimal]:
     return select(CurrencyExchangeRateSchema.rate).where(
         CurrencyExchangeRateSchema.rate_date == rate_date,
         CurrencyExchangeRateSchema.base_currency == base,

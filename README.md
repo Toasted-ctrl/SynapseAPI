@@ -17,7 +17,7 @@
 > One self-hostable API for many LLM providers, with agents, memory, RAG and tools built in.
 
 > [!NOTE]
-> This document was last reviewed on 2026-12-23.
+> This document was last reviewed on 2026-12-27.
 
 SynapseAPI is a lightweight gateway that sits between your apps and the LLM providers you use. Your apps talk to a single, unified API, and SynapseAPI handles the rest: authentication, provider keys, agents, tool use, and retrieval over your own documents. It is designed to run comfortably on low-end, self-hosted hardware.
 
@@ -33,10 +33,11 @@ Every client authenticates with an API key. There are three client types:
 - `service_account`: an automated integration, such as a scheduler, that acts as its own user. No login required.
 
 **Inference**
-- Chat completion (regular and streaming) through a single API, regardless of provider.
+- Chat (regular and streaming) through a single API, regardless of provider, following the [Open Responses](https://www.openresponses.org) standard.
 - Decisions from a stored decision agent, by passing its `agent_id` and a state (currently Melious only).
 - Provider API keys are configured once by an admin and shared by all users, so users don't need keys of their own.
 - Local Ollama instances can be added as a provider.
+- OpenAI models that use the Responses API are called with `store: false`, so OpenAI doesn't keep the conversations. SynapseAPI stores them in your own database instead.
 
 **Usage & Cost Tracking**
 - Token usage (input, cached input and output) is recorded for every conversation run (streamed and non-streamed) and every decision.
@@ -50,8 +51,8 @@ Every client authenticates with an API key. There are three client types:
 **Agents**
 - Create, update and delete reusable agents with their own model, sampling parameters, system prompt and tools.
 - Create, update and delete decision agents that answer a set of choice, score and noul questions about a given state, using System One models.
-- Talk to a stored conversational agent by passing its `agent_id`, or configure a model and tools inline.
-- Conversations are kept in threads, so they can be continued later.
+- Talk to a stored conversational agent by passing `agent/<agent-id>` as the model, or use a model directly with your own choice of tools.
+- Responses are stored (unless `store` is `false`), so a conversation can be continued later from any response.
 
 **Knowledge & Memory**
 - Upload your own files, skills and memories.
@@ -107,26 +108,79 @@ Every provider listed here has been tested and verified with a personally obtain
 SynapseAPI needs some configuration before it can answer its first request: a PostgreSQL database, Redis, encryption keys, a client, a provider, and a spend limit. [SETUP.md](SETUP.md) walks through all of it, for local development and for Kubernetes.
 
 ## Usage Example
-Send a prompt to a model. Every request needs an `X-API-Key` header. Clients of type `web_app` also send the session cookie they receive after a Google login:
+`POST /api/v1/responses` follows the [Open Responses](https://www.openresponses.org/specification) standard (version 2026-04-24). Send a prompt to a model:
 
 ```bash
-curl -X POST http://localhost:8000/api/v1/inference/conversation \
+curl -X POST http://localhost:8000/api/v1/responses \
   -H "Content-Type: application/json" \
   -H "X-API-Key: <your-api-key>" \
   -d '{
-        "prompt": "Explain what a synapse is in one sentence.",
-        "model": { "provider": "Anthropic", "name": "<model-name>" }
+        "model": "Anthropic/<model-name>",
+        "input": "Explain what a synapse is in one sentence."
       }'
 ```
 
-The response includes a `thread_id`. Send it back with your next request to continue the conversation. To talk to a stored agent, replace `model` with `"agent_id": "<agent-id>"`.
+Every request needs your API key, in the `X-API-Key` header or, on this endpoint, as a Bearer token. Clients of type `web_app` also send the session cookie they receive after a Google login.
+
+To continue the conversation, send the `id` of the response as `previous_response_id` with your next request. To talk to a stored agent, use `"model": "agent/<agent-id>"`. Add `"stream": true` to stream the response.
+
+### Using existing tools
+Clients made for Open Responses or for OpenAI's Responses API can use SynapseAPI. Set their base URL to `http://localhost:8000/api/v1` and use your API key as theirs.
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="http://localhost:8000/api/v1", api_key="<your-api-key>")
+response = client.responses.create(
+    model="Anthropic/<model-name>",  # or "agent/<agent-id>" for a stored agent
+    input="Explain what a synapse is in one sentence.",
+)
+print(response.output_text)
+```
+
+- **Continuing:** send `previous_response_id`, or the full history as `input`. A response created with `store: false` can't be continued by ID. `store` doesn't affect Langfuse tracing.
+- **Tools:** `function` tools are run by the client. SynapseAPI runs the tools of a stored agent, and those you add to `tools` when using a model directly: `synapse:web_search`, `synapse:file_search`, `synapse:memory_search`, `synapse:skill_search` and `synapse:mcp` (with the `id` of an MCP server you have access to), e.g. `{"type": "synapse:web_search"}`. Their calls are returned as `synapse:tool_call` items.
+- **Extra setting:** `top_k`, which isn't part of the standard.
+- **OpenAI only:** `reasoning`, `text.verbosity`, `presence_penalty` and `frequency_penalty`. Other models reject the penalties and ignore the rest.
+- **Not supported:** the WebSocket transport, `/responses/compact`, item references, `background`, `max_tool_calls`, log probabilities and encrypted reasoning (`reasoning.encrypted_content` in `include` is ignored). Image and file URLs don't work with Google and Ollama models; send base64 data instead.
+
+### Using with opencode
+[opencode](https://opencode.ai) can use SynapseAPI as a custom provider. Add it to `~/.config/opencode/opencode.json`, or to an `opencode.json` in your project:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "synapse": {
+      "npm": "@ai-sdk/openai",
+      "name": "SynapseAPI",
+      "options": {
+        "baseURL": "http://localhost:8000/api/v1",
+        "apiKey": "{env:SYNAPSE_API_KEY}"
+      },
+      "models": {
+        "Anthropic/<model-name>": {
+          "name": "Claude via SynapseAPI",
+          "limit": { "context": 200000, "output": 32000 }
+        },
+        "agent/<agent-id>": { "name": "My SynapseAPI agent" }
+      }
+    }
+  }
+}
+```
+
+- `@ai-sdk/openai` makes opencode use `/responses`. `@ai-sdk/openai-compatible` uses Chat Completions, which SynapseAPI doesn't offer.
+- The model keys are SynapseAPI's model names, `<provider>/<model>` as listed by `GET /providers/models`, or `agent/<agent-id>` for a stored agent.
+- A `user_cli` client suits opencode. Set its API key in `SYNAPSE_API_KEY`, or add it with opencode's `/connect` command (choose **Other** and use the provider ID `synapse`) and leave out `apiKey`.
+- opencode sends the full conversation with every request and `store: false`, so its responses aren't stored by SynapseAPI. Their token usage and cost are still recorded.
 
 ## API Overview
 All endpoints are prefixed with `/api/v1`. Full interactive documentation is available at `/docs` (Swagger UI) or `/redoc` (ReDoc) while the server is running.
 
 | Area         | Endpoints                                                                 | Purpose                                         |
 |--------------|---------------------------------------------------------------------------|-------------------------------------------------|
-| Inference    | `POST /inference/conversation`, `POST /inference/conversation/stream`     | Chat with a model or a stored conversational agent |
+| Inference    | `POST /responses`                                                         | Chat with a model or a stored conversational agent, following the [Open Responses](https://www.openresponses.org) standard |
 | Inference    | `POST /inference/decision`                                                | Get a decision from a stored decision agent     |
 | Inference    | `POST, GET /inference/translation`                                        | Translate text and list supported languages     |
 | Agents       | `GET /agents?agent_type=Conversational\|Decision`                         | List your agents of a type (default `Conversational`) |

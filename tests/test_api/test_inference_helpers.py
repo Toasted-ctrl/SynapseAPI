@@ -8,13 +8,10 @@ from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.v1.inference import helpers
-from api.v1.inference.helpers import resolve_thread_id, resolve_user_spend
-from database.message_threads import ThreadNotFoundError
+from api.v1.inference.helpers import resolve_user_spend
 from database.user_usage import UserSpendLimit, UserSpendSummary
 
 USER_ID = uuid.uuid4()
-THREAD_ID = uuid.uuid4()
-NEW_THREAD_ID = uuid.uuid4()
 
 pytestmark = pytest.mark.asyncio
 
@@ -33,57 +30,6 @@ def freeze_now(monkeypatch, now: datetime) -> None:
             return now
 
     monkeypatch.setattr(helpers, "datetime", FrozenDatetime)
-
-
-class TestResolveThreadId:
-    @pytest.fixture
-    def insert_thread(self, monkeypatch):
-        mock = AsyncMock(return_value=NEW_THREAD_ID)
-        monkeypatch.setattr(helpers, "insert_message_thread", mock)
-        return mock
-
-    @pytest.fixture
-    def select_thread(self, monkeypatch):
-        mock = AsyncMock(return_value=THREAD_ID)
-        monkeypatch.setattr(helpers, "select_message_thread_by_thread_id", mock)
-        return mock
-
-    async def test_creates_new_thread_when_thread_id_is_none(
-        self, session, insert_thread, select_thread
-    ):
-        result = await resolve_thread_id(session=session, user_id=USER_ID)
-
-        assert result == NEW_THREAD_ID
-        insert_thread.assert_awaited_once_with(session=session, user_id=USER_ID)
-        select_thread.assert_not_awaited()
-
-    async def test_returns_existing_thread_id(
-        self, session, insert_thread, select_thread
-    ):
-        result = await resolve_thread_id(
-            session=session, user_id=USER_ID, thread_id=THREAD_ID
-        )
-
-        assert result == THREAD_ID
-        select_thread.assert_awaited_once_with(
-            session=session, thread_id=THREAD_ID, user_id=USER_ID
-        )
-        insert_thread.assert_not_awaited()
-
-    async def test_raises_404_when_thread_not_found(
-        self, session, insert_thread, select_thread
-    ):
-        select_thread.side_effect = ThreadNotFoundError(f"Thread {THREAD_ID} not found")
-
-        with pytest.raises(HTTPException) as exc_info:
-            await resolve_thread_id(
-                session=session, user_id=USER_ID, thread_id=THREAD_ID
-            )
-
-        assert exc_info.value.status_code == status.HTTP_404_NOT_FOUND
-        assert exc_info.value.detail == f"Thread {THREAD_ID} not found"
-        assert isinstance(exc_info.value.__cause__, ThreadNotFoundError)
-        insert_thread.assert_not_awaited()
 
 
 class TestResolveUserSpend:
