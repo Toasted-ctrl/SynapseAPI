@@ -1,6 +1,7 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+from langchain_core.messages import AIMessage, HumanMessage
 
 from providers.dataclasses import LangChainCon
 from providers.llm import build_llm
@@ -191,6 +192,81 @@ class TestBuildLLM:
         )
 
         assert mock_chat_openai.call_args.kwargs["use_responses_api"] is None
+
+    @pytest.mark.parametrize(
+        ("model", "use_responses_api"),
+        [("gpt-6.3-astra", True), ("gpt-5-pro", False)],
+        ids=["flag", "responses-only-model"],
+    )
+    def test_build_openai_llm_responses_api_is_stateless(
+        self, mock_decrypt, model, use_responses_api
+    ):
+        """On the Responses API, OpenAI doesn't store the response and returns
+        reasoning encrypted, also when LangChain picks that API by itself."""
+        llm = build_llm(
+            langchain_con=LangChainCon.OPENAI,
+            model=model,
+            base_url="https://api.openai.com/v1",
+            temperature=None,
+            top_k=None,
+            top_p=None,
+            encrypted_api_key="encrypted-openai-key",
+            use_responses_api=use_responses_api,
+        )
+
+        payload = llm._get_request_payload([HumanMessage("hi")])
+        assert payload["store"] is False
+        assert payload["include"] == ["reasoning.encrypted_content"]
+
+    def test_build_openai_llm_stateless_replays_encrypted_reasoning(self, mock_decrypt):
+        """Without stored items, reasoning is only replayed if it's encrypted, and
+        no item ids are sent."""
+        llm = build_llm(
+            langchain_con=LangChainCon.OPENAI,
+            model="gpt-6.3-astra",
+            base_url="https://api.openai.com/v1",
+            temperature=None,
+            top_k=None,
+            top_p=None,
+            encrypted_api_key="encrypted-openai-key",
+            use_responses_api=True,
+        )
+        reasoning = {"type": "reasoning", "id": "rs_1", "summary": []}
+        history = [
+            HumanMessage("hi"),
+            AIMessage(
+                content=[
+                    {**reasoning, "encrypted_content": "gAAA"},
+                    {**reasoning, "id": "rs_2"},
+                    {"type": "text", "text": "hello", "id": "msg_1"},
+                ],
+                response_metadata={"model_provider": "openai"},
+            ),
+            HumanMessage("again"),
+        ]
+
+        items = llm._get_request_payload(history)["input"]
+        reasoning_items = [i for i in items if i.get("type") == "reasoning"]
+        assert [i["encrypted_content"] for i in reasoning_items] == ["gAAA"]
+        assert not any(i.get("id") == "msg_1" for i in items)
+
+    def test_build_openai_llm_chat_completions_unchanged(self, mock_decrypt):
+        """Chat Completions keeps its defaults: include would force the Responses
+        API, and compatible servers may reject store."""
+        llm = build_llm(
+            langchain_con=LangChainCon.OPENAI,
+            model="glm-4.6",
+            base_url="https://api.z.ai/api/paas/v4",
+            temperature=None,
+            top_k=None,
+            top_p=None,
+            encrypted_api_key="encrypted-openai-key",
+        )
+
+        payload = llm._get_request_payload([HumanMessage("hi")])
+        assert "messages" in payload
+        assert "store" not in payload
+        assert "include" not in payload
 
     def test_build_openai_llm_missing_api_key(self, mock_chat_openai):
         """Test that ValueError is raised when API key is missing for ChatOpenAI."""

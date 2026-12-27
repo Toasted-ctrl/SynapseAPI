@@ -26,7 +26,8 @@ def build_llm(
 
     use_responses_api only applies to ChatOpenAI. When False, LangChain decides
     per request (it still picks the Responses API for Responses-only models such
-    as gpt-5-pro), so this flag only ever forces it on, never off.
+    as gpt-5-pro), so this flag only ever forces it on, never off. On the Responses
+    API, OpenAI doesn't store the responses and returns reasoning encrypted.
     """
     common_kwargs = {
         "model": model,
@@ -49,13 +50,21 @@ def build_llm(
         case LangChainCon.OPENAI:
             if encrypted_api_key is None:
                 raise ValueError("encrypted_api_key is required for ChatOpenAI")
-            return ChatOpenAI(
+            llm = ChatOpenAI(
                 api_key=decrypt(encrypted_api_key),
                 **common_kwargs,
                 max_completion_tokens=max_output_tokens,
                 stream_usage=True,
                 use_responses_api=True if use_responses_api else None,
             )
+            # Read after construction, as LangChain sets it for Responses-only models
+            if llm.use_responses_api:
+                # Conversations are rebuilt from the checkpoints, so OpenAI needn't
+                # store them. Reasoning is then only replayed if it's encrypted.
+                # Not for Chat Completions: include would force the Responses API.
+                llm.store = False
+                llm.include = ["reasoning.encrypted_content"]
+            return llm
         case LangChainCon.GOOGLE:
             if encrypted_api_key is None:
                 raise ValueError(
