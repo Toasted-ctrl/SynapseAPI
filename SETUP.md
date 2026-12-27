@@ -100,7 +100,7 @@ PG_USERNAME=synapse
 PG_PASSWORD=synapse
 PG_DATABASE=synapse
 PG_DIALECT=postgresql
-PG_DRIVER=psycopg2
+PG_DRIVER=psycopg
 PG_PORT=5432
 
 ENCRYPTION_KEY=
