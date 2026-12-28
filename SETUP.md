@@ -327,7 +327,7 @@ It should print `INSERT 0 1`. If PostgreSQL runs elsewhere, run the same SQL wit
 Then add the provider's API key. `provider_id` is the `id` from section 5.2:
 
 ```bash
-curl -X POST http://localhost:8000/api/v1/admin/providers/keys \
+curl -X POST http://localhost:8000/api/v1/admin/provider-keys \
   -H "Content-Type: application/json" \
   -H "X-API-Key: <your client api_key>" \
   -d '{
@@ -337,7 +337,7 @@ curl -X POST http://localhost:8000/api/v1/admin/providers/keys \
       }'
 ```
 
-`expiry_days` can be 1 to 365 (default 30). After that, the application stops using the key and an admin has to add a new one. Ollama doesn't need this step.
+`expiry_days` can be 1 to 365 (default 30). After that, the application stops using the key and an admin has to add a new one. To replace a key before it expires, send `api_key` and `expiry_days` with `PUT` to `/api/v1/admin/provider-keys/rotate/<provider id>`: the old key stops working the moment the new one is stored. To stop using a provider's key without adding a new one, send `{"provider_id": "<provider id>"}` to `/api/v1/admin/provider-keys/deactivate`. Ollama doesn't need this step.
 
 New users have a spend limit of USD 0, so every prompt is refused until an admin sets one. Look up your `user_id`:
 
