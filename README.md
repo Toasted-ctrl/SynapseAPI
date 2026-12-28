@@ -17,7 +17,7 @@
 > One self-hostable API for many LLM providers, with agents, memory, RAG and tools built in.
 
 > [!NOTE]
-> This document was last reviewed on 2026-12-27.
+> This document was last reviewed on 2026-12-28.
 
 SynapseAPI is a lightweight gateway that sits between your apps and the LLM providers you use. Your apps talk to a single, unified API, and SynapseAPI handles the rest: authentication, provider keys, agents, tool use, and retrieval over your own documents. It is designed to run comfortably on low-end, self-hosted hardware.
 
@@ -85,6 +85,7 @@ Every provider listed here has been tested and verified with a personally obtain
 - Mistral
 - Ollama (self-hosted, no key needed)
 - OpenAI
+- OpenRouter
 - Subquadratic
 - Z.ai
 
@@ -198,7 +199,7 @@ All endpoints are prefixed with `/api/v1`. Full interactive documentation is ava
 | Health       | `GET /root`, `GET /status`                                                | Service info and health check                   |
 | Admin        | `GET, POST /admin/models`, `PATCH, DELETE /admin/models/{id}`             | List, allow, enable/disable or remove (if never used) models per Provider (Admin only) |
 | Admin        | `GET, POST, DELETE /admin/providers`, `PATCH /admin/providers/{provider_id}` | List, register, update (base URL, Responses API, enable/disable) or remove (if without models) providers (Admin only) |
-| Admin        | `GET, POST /admin/providers/keys`                                         | View provider API key status, or add a key to a provider (Admin only) |
+| Admin        | `GET, POST /admin/provider-keys`, `PUT /admin/provider-keys/rotate/{provider_id}`, `POST /admin/provider-keys/deactivate` | View provider API key status, add a key to a provider, replace its key with a new one, or deactivate its key (Admin only) |
 | Admin        | `GET, POST, DELETE /admin/tools/mcp`, `PATCH /admin/tools/mcp/{mcp_id}`   | List (including disabled), register, update or remove MCP servers (Admin only) |
 | Admin        | `GET /admin/tools/mcp-access/{mcp_id}`, `POST, DELETE /admin/tools/mcp-access` | List, grant or revoke users' access to an MCP server (Admin only) |
 | Admin        | `GET /admin/users?email=`                                                 | Look up users and their client by email (Admin only) |

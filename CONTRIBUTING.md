@@ -1,7 +1,7 @@
 # Contributing to SynapseAPI
 
 > [!NOTE]
-> This document was last reviewed on 2026-12-13.
+> This document was last reviewed on 2026-12-28.
 
 PRs are welcome! This guide covers what to check before opening one and the conventions the codebase follows.
 
@@ -55,6 +55,24 @@ class AgentConfigurationRead(AgentConfigurationBase):
 ```
 
 Set the `Read` model as the route's `response_model` so the OpenAPI docs at `/docs` show the right schema.
+
+## API endpoints
+Endpoints live in `src/api/v1/`, in a package per resource, e.g. `src/api/v1/admin/provider_keys/`. They're registered automatically: every module with a module-level `router` is included (see `src/api/__init__.py`).
+
+- **Put each endpoint in its own file,** named `v1_<verb>_<resource>.py` after what it does, e.g. `v1_add_provider_key.py` or `v1_rotate_provider_key.py`. The package's request and response models go in its `models.py`. Helpers shared by its endpoints go in an [internal module](#internal-modules), e.g. `_provider_lookup.py`.
+- **Name the request body parameter `payload`,** whatever its model is:
+
+```python
+async def admin_add_provider_key(
+    payload: ProviderKeyCreate,
+    session: AsyncSession = Depends(get_db_session),
+    admin: UserAdminRecord = Depends(authorize_admin),
+) -> ProviderKeyRead:
+```
+
+`payload` is only the parameter name: the models themselves still use the suffixes from [API model naming](#api-model-naming), not a `Payload` prefix.
+
+Some older files still hold several endpoints, such as `admin/tools/v1_mcps.py`. New endpoints should get their own file. Please split older files when you're working in that code anyway.
 
 ## Database function naming
 Functions in `src/database/` that query the database start with the SQL statement they run:

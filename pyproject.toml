@@ -1,9 +1,9 @@
 [project]
 name = "synapse-api"
-version = "0.9.1"
+version = "0.9.2"
 description = "SynapseAPI: an API that functions as a general gateway for multiple providers (e.g., Ollama, Anthropic)."
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.15"
 dependencies = [
     "anthropic==2.25.0",
     "asyncpg==0.32.0",
