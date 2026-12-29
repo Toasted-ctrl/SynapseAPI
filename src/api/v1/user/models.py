@@ -12,6 +12,7 @@ class AuthenticatedUserRead(BaseModel):
     email: str
     is_admin: bool
     is_super_admin: bool
+    has_transcription_access: bool
 
 
 class UserSpendUsageRead(BaseModel):

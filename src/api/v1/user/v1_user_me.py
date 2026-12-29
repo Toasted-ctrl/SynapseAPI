@@ -14,6 +14,10 @@ from database.person import (
     select_person_by_person_id,
 )
 from database.session import get_db_session
+from database.transcription import (
+    TranscriptionUserAccessError,
+    select_user_transcription_access_by_user_id,
+)
 from database.user import UserIdentity
 
 from .models import AuthenticatedUserRead
@@ -28,7 +32,7 @@ router = APIRouter()
     "/user/me",
     tags=["User"],
     response_model=AuthenticatedUserRead,
-    description="Returns the user_id, first name, last name and email address of the authenticated User.",
+    description="Returns the user_id, first name, last name, email address and transcription access of the authenticated User.",
 )
 async def me(
     user: UserIdentity = Depends(authenticate_user),
@@ -49,6 +53,15 @@ async def me(
     except NoAdminError as e:
         log.debug(str(e))
 
+    has_transcription_access = False
+    try:
+        await select_user_transcription_access_by_user_id(
+            session=session, user_id=user.user_id
+        )
+        has_transcription_access = True
+    except TranscriptionUserAccessError as e:
+        log.debug(str(e))
+
     return AuthenticatedUserRead(
         user_id=user.user_id,
         first_name=p.first_name,
@@ -56,4 +69,5 @@ async def me(
         email=p.email,
         is_admin=True if a else False,
         is_super_admin=True if a and a.is_super_admin else False,
+        has_transcription_access=has_transcription_access,
     )
