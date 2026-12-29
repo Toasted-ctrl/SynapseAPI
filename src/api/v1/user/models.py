@@ -20,10 +20,13 @@ class UserSpendUsageRead(BaseModel):
     to_date: datetime
     period: str
     total_spend_usd: Decimal
+    token_spend_usd: Decimal
     input_token_count: int
     cache_read_token_count: int
     output_token_count: int
     total_token_count: int
+    transcription_duration_seconds: Decimal
+    transcription_spend_usd: Decimal
 
 
 class UserSpendLimitRead(BaseModel):

@@ -60,6 +60,21 @@ class ModelUsageSummaryRead(BaseModel):
     ]
 
 
+class TranscriptionUsageSummaryRead(BaseModel):
+    provider_id: Annotated[UUID, Field(description="ID of the Provider.")]
+    provider_name: Annotated[str, Field(description="Name of the Provider.")]
+    model_id: Annotated[str, Field(description="Name of the transcription model.")]
+    transcription_count: Annotated[
+        int, Field(description="Number of transcriptions in the period.")
+    ]
+    total_duration_seconds: Annotated[
+        Decimal, Field(description="Total audio duration transcribed, in seconds.")
+    ]
+    total_spend_usd: Annotated[
+        Decimal, Field(description="Total spend in USD for this model in the period.")
+    ]
+
+
 class AggregateSpendSummaryRead(BaseModel):
     from_date: Annotated[
         datetime, Field(description="Start of the period (inclusive).")
@@ -67,15 +82,36 @@ class AggregateSpendSummaryRead(BaseModel):
     to_date: Annotated[datetime, Field(description="End of the period (exclusive).")]
     period: Annotated[str, Field(description="The requested SpendPeriod.")]
     total_spend_usd: Annotated[
-        Decimal, Field(description="Total spend in USD across all models.")
+        Decimal,
+        Field(
+            description="Total spend in USD: token_spend_usd plus "
+            "transcription_spend_usd."
+        ),
+    ]
+    token_spend_usd: Annotated[
+        Decimal, Field(description="Spend in USD on tokens, across all models.")
     ]
     total_token_count: Annotated[
         int, Field(description="Total tokens across all models.")
+    ]
+    transcription_duration_seconds: Annotated[
+        Decimal, Field(description="Total audio duration transcribed, in seconds.")
+    ]
+    transcription_spend_usd: Annotated[
+        Decimal,
+        Field(description="Spend in USD on transcriptions."),
     ]
     models: Annotated[
         list[ModelUsageSummaryRead],
         Field(
             description="Per-model usage breakdown, ordered by total spend descending."
+        ),
+    ]
+    transcriptions: Annotated[
+        list[TranscriptionUsageSummaryRead],
+        Field(
+            description="Per-model transcription breakdown, ordered by total spend "
+            "descending."
         ),
     ]
 

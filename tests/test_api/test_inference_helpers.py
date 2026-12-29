@@ -47,10 +47,13 @@ class TestResolveUserSpend:
                 from_date=from_date,
                 to_date=to_date,
                 total_spend_usd=select_spend.total,
+                token_spend_usd=select_spend.total,
                 input_token_count=0,
                 cache_read_token_count=0,
                 output_token_count=0,
                 total_token_count=0,
+                transcription_duration_seconds=Decimal("0"),
+                transcription_spend_usd=Decimal("0"),
             )
 
         select_spend = AsyncMock(side_effect=_spend)
