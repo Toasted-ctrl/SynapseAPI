@@ -17,6 +17,9 @@ from .provider_models import ProviderModelSchema
 from .provider_models_pricing import ProviderModelPricingSchema
 from .provider_models_sampling import ProviderModelSamplingSchema
 from .provider_records import ProviderSchema
+from .transcription_access import TranscriptionAccessSchema
+from .transcription_records import TranscriptionRecordSchema
+from .transcription_usage import TranscriptionUsageSchema
 from .user_documents import UserDocumentSchema
 from .user_person import PersonSchema, UserSchema
 from .user_sessions import UserSessionSchema
@@ -43,6 +46,9 @@ __all__ = [
     "ProviderModelSamplingSchema",
     "ProviderModelSchema",
     "ProviderSchema",
+    "TranscriptionAccessSchema",
+    "TranscriptionRecordSchema",
+    "TranscriptionUsageSchema",
     "UserDocumentSchema",
     "UserSchema",
     "UserSessionSchema",
