@@ -17,7 +17,7 @@
 > One self-hostable API for many LLM providers, with agents, memory, RAG and tools built in.
 
 > [!NOTE]
-> This document was last reviewed on 2026-12-28.
+> This document was last reviewed on 2026-12-29.
 
 SynapseAPI is a lightweight gateway that sits between your apps and the LLM providers you use. Your apps talk to a single, unified API, and SynapseAPI handles the rest: authentication, provider keys, agents, tool use, and retrieval over your own documents. It is designed to run comfortably on low-end, self-hosted hardware.
 
@@ -35,17 +35,20 @@ Every client authenticates with an API key. There are three client types:
 **Inference**
 - Chat (regular and streaming) through a single API, regardless of provider, following the [Open Responses](https://www.openresponses.org) standard.
 - Decisions from a stored decision agent, by passing its `agent_id` and a state (currently Melious only).
+- Transcription of uploaded audio files (up to 5 MB) with OpenAI's `gpt-transcribe`, for users who have been given transcription access.
 - Provider API keys are configured once by an admin and shared by all users, so users don't need keys of their own.
 - Local Ollama instances can be added as a provider.
 - OpenAI models that use the Responses API are called with `store: false`, so OpenAI doesn't keep the conversations. SynapseAPI stores them in your own database instead.
 
 **Usage & Cost Tracking**
 - Token usage (input, cached input and output) is recorded for every conversation run (streamed and non-streamed) and every decision.
+- Every transcription records the audio's duration and its cost, priced per minute of audio.
 - Each run's cost is calculated from per-model pricing (price per 1M tokens), which is preconfigured for the supported models.
 - Costs are recorded in USD. For models priced in another currency (e.g. EUR), the cost is converted using that day's exchange rate from [Frankfurter](https://frankfurter.dev), which publishes the European Central Bank's reference rates.
 - The exchange rate is fetched on the first run of the day that needs it and stored in the database, so later runs that day reuse it. If the fetch fails, the most recent stored rate is used and the next run tries again.
 - Each run records the currency its model was priced in and the exchange rate used, so its cost can be traced back.
-- Users can see their own spend (in USD) and token usage for the current or previous month, along with their spend limit.
+- Transcription costs count towards a user's spend limit, alongside token costs.
+- Users can see their own spend (in USD), token usage and transcription duration for the current or previous month, along with their spend limit.
 - Translation is not tracked, as it currently runs only on self-hosted Ollama.
 
 **Agents**
@@ -69,7 +72,7 @@ Every client authenticates with an API key. There are three client types:
 - Admins can list, register, update and remove providers, including internal ones such as self-hosted Ollama instances. An update can change a provider's base URL, switch it to the Responses API, or enable/disable it. Disabled providers are hidden from users and can't be used for inference.
 - Admins can see which providers have an unexpired API key and add a key to a provider. Keys are stored encrypted and are never returned by the API.
 - Admins can look up users by email and view, set, or update their spend limit in USD (including disabling the limit).
-- Admins can see spend (in USD) and token usage per model for the current or previous month, for a single user (along with their spend limit) or across all users.
+- Admins can see spend (in USD), token usage and transcription duration per model for the current or previous month, for a single user (along with their spend limit) or across all users.
 - Changes to providers, models, model pricing, sampling parameters, MCP servers and user spend limits are audit-logged: the database records when each change was made, which database role made it and which admin made it.
 
 ## Supported LLM Providers
@@ -124,6 +127,21 @@ curl -X POST http://localhost:8000/api/v1/responses \
 Every request needs your API key, in the `X-API-Key` header or, on this endpoint, as a Bearer token. Clients of type `web_app` also send the session cookie they receive after a Google login.
 
 To continue the conversation, send the `id` of the response as `previous_response_id` with your next request. To talk to a stored agent, use `"model": "agent/<agent-id>"`. Add `"stream": true` to stream the response.
+
+### Transcribing audio
+`POST /api/v1/inference/transcription` takes an audio file as `multipart/form-data` in the `file` field:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/inference/transcription \
+  -H "X-API-Key: <your-api-key>" \
+  -F "file=@recording.mp3"
+```
+
+It returns the transcription's `transcription_id`, its `text` and its `transcription_cost_usd`.
+
+- **Access:** the user needs transcription access, which is set per user in the `transcription_access` table. `GET /user/me` shows it as `has_transcription_access`.
+- **Files:** at most 5 MB, ending in `.flac`, `.m4a`, `.mp3`, `.mp4`, `.mpeg`, `.mpga`, `.ogg`, `.wav` or `.webm`. Files that are too large, empty or in another format are refused before OpenAI is called.
+- **Setup:** the OpenAI provider needs an unexpired API key. The API key can also be sent as a Bearer token on this endpoint.
 
 ### Using existing tools
 Clients made for Open Responses or for OpenAI's Responses API can use SynapseAPI. Set their base URL to `http://localhost:8000/api/v1` and use your API key as theirs.
@@ -184,13 +202,14 @@ All endpoints are prefixed with `/api/v1`. Full interactive documentation is ava
 | Inference    | `POST /responses`                                                         | Chat with a model or a stored conversational agent, following the [Open Responses](https://www.openresponses.org) standard |
 | Inference    | `POST /inference/decision`                                                | Get a decision from a stored decision agent     |
 | Inference    | `POST, GET /inference/translation`                                        | Translate text and list supported languages     |
+| Inference    | `POST /inference/transcription`                                           | Transcribe an uploaded audio file (requires transcription access) |
 | Agents       | `GET /agents?agent_type=Conversational\|Decision`                         | List your agents of a type (default `Conversational`) |
 | Playground   | `POST, GET, PUT, DELETE /playground/conversational-agent`                 | Create and manage a single conversational agent |
 | Playground   | `POST, GET, PUT, DELETE /playground/decision-agent`                       | Create and manage a single decision agent       |
 | Share        | `GET, POST, DELETE /share/agent`                                          | List, grant, and revoke users' access to your agents |
 | Auth         | `GET /auth/google/login`, `GET /auth/google/callback`                     | Google login                                    |
 | User         | `GET /user/me`                                                            | Current user                                    |
-| User         | `GET /user/me/spend?period=current_month\|last_month`                     | Your spend, token usage and spend limit for a month (default `current_month`) |
+| User         | `GET /user/me/spend?period=current_month\|last_month`                     | Your spend, token usage, transcription duration and spend limit for a month (default `current_month`) |
 | Documents    | `GET, DELETE /documents`                                                  | List and remove uploaded documents              |
 | Skills       | `POST, GET, PUT /documents/skill`                                         | Manage skills                                   |
 | Vectors      | `POST /documents/vector-store/add`, `POST /documents/vector-store/search` | Store and search documents                      |
@@ -204,7 +223,7 @@ All endpoints are prefixed with `/api/v1`. Full interactive documentation is ava
 | Admin        | `GET /admin/tools/mcp-access/{mcp_id}`, `POST, DELETE /admin/tools/mcp-access` | List, grant or revoke users' access to an MCP server (Admin only) |
 | Admin        | `GET /admin/users?email=`                                                 | Look up users and their client by email (Admin only) |
 | Admin        | `GET, POST, PATCH /admin/user-spend/limit/{user_id}`                      | View, set or update a user's spend limit in USD (Admin only) |
-| Admin        | `GET /admin/user-spend/user/{user_id}/summary?period=current_month\|last_month`, `GET /admin/user-spend/aggregate/summary?period=current_month\|last_month` | Spend and token usage per model for one user (with their limit) or across all users, for a month (default `current_month`) (Admin only) |
+| Admin        | `GET /admin/user-spend/user/{user_id}/summary?period=current_month\|last_month`, `GET /admin/user-spend/aggregate/summary?period=current_month\|last_month` | Spend, token usage and transcription duration per model for one user (with their limit) or across all users, for a month (default `current_month`) (Admin only) |
 
 ## Contributing
 PRs are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, linting, and code conventions. For security issues, please see [SECURITY.md](SECURITY.md).
