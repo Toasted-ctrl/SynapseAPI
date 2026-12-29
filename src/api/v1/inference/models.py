@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -139,3 +140,13 @@ class VectorEmbeddingRead(BaseModel):
     prompt: str
     dimensions: int
     embedding: list[float]
+
+
+class TranscriptionRead(BaseModel):
+    """A transcription as returned by the API."""
+
+    transcription_id: Annotated[UUID, Field(description="ID of the transcription.")]
+    transcribed_text: Annotated[str, Field(description="The transcribed text.")]
+    transcription_cost_usd: Annotated[
+        Decimal, Field(description="Cost of the transcription in USD.")
+    ]

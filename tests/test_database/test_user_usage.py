@@ -17,12 +17,14 @@ from database.schemas.user_spend_limit import UserSpendLimitSchema
 from database.user_usage import (
     USER_SPEND_LIMITS_PK,
     ModelUsageSummary,
+    TranscriptionUsageSummary,
     UserSpendLimit,
     UserSpendLimitConflictError,
     UserSpendLimitNotFoundError,
     UserSpendSummary,
     insert_user_spend_limit_by_user_id,
     select_total_spend,
+    select_total_transcription_spend,
     select_user_spend_limit_by_user_id,
     select_user_spend_within_period,
     update_user_spend_limit_by_user_id,
@@ -30,10 +32,24 @@ from database.user_usage import (
 
 USER_ID = uuid.uuid4()
 OTHER_USER_ID = uuid.uuid4()
+PROVIDER_ID = uuid.uuid4()
 FROM_DATE = datetime(2025, 1, 1, tzinfo=UTC)
 TO_DATE = FROM_DATE + timedelta(days=30)
 
 pytestmark = pytest.mark.asyncio
+
+
+def transcription_row(**overrides):
+    values = dict(
+        provider_id=PROVIDER_ID,
+        provider_name="OpenAI",
+        model_id="gpt-transcribe",
+        transcription_count=3,
+        total_duration_seconds=Decimal("90"),
+        total_spend_usd=Decimal("0.00675"),
+    )
+    values.update(overrides)
+    return row(**values)
 
 
 class TestSelectUserSpendWithinPeriod:
@@ -45,7 +61,8 @@ class TestSelectUserSpendWithinPeriod:
                     input_token_count=100,
                     cache_read_token_count=20,
                     output_token_count=50,
-                )
+                ),
+                [transcription_row()],
             ]
         )
 
@@ -57,15 +74,46 @@ class TestSelectUserSpendWithinPeriod:
             user_id=USER_ID,
             from_date=FROM_DATE,
             to_date=TO_DATE,
-            total_spend_usd=Decimal("12.34"),
+            total_spend_usd=Decimal("12.34675"),
+            token_spend_usd=Decimal("12.34"),
             input_token_count=100,
             cache_read_token_count=20,
             output_token_count=50,
             total_token_count=170,
+            transcription_duration_seconds=Decimal("90"),
+            transcription_spend_usd=Decimal("0.00675"),
         )
-        assert result.total_token_count == 170
 
-    async def test_returns_zero_when_no_runs_in_period(self):
+    async def test_sums_transcriptions_across_models(self):
+        session = make_session(
+            execute=[
+                row(
+                    total_spend_usd=Decimal("1"),
+                    input_token_count=0,
+                    cache_read_token_count=0,
+                    output_token_count=0,
+                ),
+                [
+                    transcription_row(),
+                    transcription_row(
+                        model_id="other-model",
+                        total_duration_seconds=Decimal("30"),
+                        total_spend_usd=Decimal("0.01"),
+                    ),
+                ],
+            ]
+        )
+
+        result = await select_user_spend_within_period(
+            session=session, from_date=FROM_DATE, to_date=TO_DATE, user_id=USER_ID
+        )
+
+        assert result.transcription_duration_seconds == Decimal("120")
+        assert result.transcription_spend_usd == Decimal("0.01675")
+        assert result.token_spend_usd == Decimal("1")
+        assert result.total_spend_usd == Decimal("1.01675")
+
+    async def test_returns_zero_when_nothing_in_period(self):
         session = make_session(
             execute=[
                 row(
@@ -73,7 +121,8 @@ class TestSelectUserSpendWithinPeriod:
                     input_token_count=None,
                     cache_read_token_count=None,
                     output_token_count=None,
-                )
+                ),
+                [],
             ]
         )
 
@@ -82,7 +131,10 @@ class TestSelectUserSpendWithinPeriod:
         )
 
         assert result.total_spend_usd == Decimal("0")
+        assert result.token_spend_usd == Decimal("0")
         assert result.total_token_count == 0
+        assert result.transcription_duration_seconds == Decimal("0")
+        assert result.transcription_spend_usd == Decimal("0")
 
     async def test_filters_by_user_and_half_open_date_range(self):
         session = make_session(
@@ -92,7 +144,8 @@ class TestSelectUserSpendWithinPeriod:
                     input_token_count=1,
                     cache_read_token_count=0,
                     output_token_count=2,
-                )
+                ),
+                [],
             ]
         )
 
@@ -100,11 +153,12 @@ class TestSelectUserSpendWithinPeriod:
             session=session, from_date=FROM_DATE, to_date=TO_DATE, user_id=USER_ID
         )
 
-        bound = params(session.execute.call_args)
-        assert USER_ID in bound
-        assert FROM_DATE in bound
-        assert TO_DATE in bound
-        assert OTHER_USER_ID not in bound
+        for call in session.execute.call_args_list:
+            bound = params(call)
+            assert USER_ID in bound
+            assert FROM_DATE in bound
+            assert TO_DATE in bound
+            assert OTHER_USER_ID not in bound
 
 
 class TestInsertUserSpendLimitByUserId:
@@ -377,3 +431,70 @@ class TestSelectTotalSpend:
         assert OTHER_USER_ID not in bound
         assert FROM_DATE in bound
         assert TO_DATE in bound
+
+
+class TestSelectTotalTranscriptionSpend:
+    async def test_returns_per_model_summary(self):
+        session = make_session(execute=[[transcription_row()]])
+
+        result = await select_total_transcription_spend(
+            session=session, from_date=FROM_DATE, to_date=TO_DATE
+        )
+
+        assert result == [
+            TranscriptionUsageSummary(
+                provider_id=PROVIDER_ID,
+                provider_name="OpenAI",
+                model_id="gpt-transcribe",
+                transcription_count=3,
+                total_duration_seconds=Decimal("90"),
+                total_spend_usd=Decimal("0.00675"),
+            )
+        ]
+
+    async def test_returns_empty_list_when_no_transcriptions_in_period(self):
+        session = make_session(execute=[[]])
+
+        result = await select_total_transcription_spend(
+            session=session, from_date=FROM_DATE, to_date=TO_DATE
+        )
+
+        assert result == []
+
+    async def test_does_not_filter_by_user_when_user_id_omitted(self):
+        session = make_session(execute=[[]])
+
+        await select_total_transcription_spend(
+            session=session, from_date=FROM_DATE, to_date=TO_DATE
+        )
+
+        bound = params(session.execute.call_args)
+        assert FROM_DATE in bound
+        assert TO_DATE in bound
+        assert USER_ID not in bound
+
+    async def test_filters_by_user_when_user_id_given(self):
+        session = make_session(execute=[[]])
+
+        await select_total_transcription_spend(
+            session=session, from_date=FROM_DATE, to_date=TO_DATE, user_id=USER_ID
+        )
+
+        bound = params(session.execute.call_args)
+        assert USER_ID in bound
+        assert OTHER_USER_ID not in bound
+        assert FROM_DATE in bound
+        assert TO_DATE in bound
+
+    async def test_filters_on_transcription_usage_user_id(self):
+        session = make_session(execute=[[]])
+
+        await select_total_transcription_spend(
+            session=session, from_date=FROM_DATE, to_date=TO_DATE, user_id=USER_ID
+        )
+
+        sql = str(
+            session.execute.call_args.args[0].compile(dialect=postgresql.dialect())
+        )
+        assert "transcription_usage.user_id = " in sql
+        assert "transcription_records" not in sql

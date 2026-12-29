@@ -5,6 +5,10 @@ from auth.client import authenticate_bearer_client, authenticate_client
 from core.logging import get_logger
 from database.client import ClientIdentity, ClientType
 from database.session import get_db_session
+from database.transcription import (
+    TranscriptionUserAccessError,
+    select_user_transcription_access_by_user_id,
+)
 from database.user import (
     UserIdentity,
     UserNotFoundError,
@@ -87,3 +91,19 @@ async def authenticate_bearer_user(
     """Returns the User of a client that sent its key as a Bearer token, or in the
     X-API-Key header."""
     return await _resolve_user(client=client, session=session, session_id=session_id)
+
+
+async def authorize_transcription_user(
+    user: UserIdentity = Depends(authenticate_bearer_user),
+    session: AsyncSession = Depends(get_db_session),
+) -> UserIdentity:
+    """Returns the User of a client that sent its key as a Bearer token, or in the
+    X-API-Key header, if they have transcription access, else raises
+    HTTPException with 403."""
+    try:
+        await select_user_transcription_access_by_user_id(
+            session=session, user_id=user.user_id
+        )
+    except TranscriptionUserAccessError as e:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
+    return user

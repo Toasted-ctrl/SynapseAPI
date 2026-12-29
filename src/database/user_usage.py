@@ -14,6 +14,7 @@ from ._integrity import is_unique_violation
 from .schemas.message_run_usage import MessageRunUsageSchema
 from .schemas.provider_models import ProviderModelSchema
 from .schemas.provider_records import ProviderSchema
+from .schemas.transcription_usage import TranscriptionUsageSchema
 from .schemas.user_spend_limit import UserSpendLimitSchema
 
 log = get_logger()
@@ -39,17 +40,21 @@ class UserSpendLimitNotFoundError(Exception):
 
 @dataclass(frozen=True)
 class UserSpendSummary:
-    """Aggregated USD spend and token usage for a User over a half-open
-    [from_date, to_date) period."""
+    """Aggregated USD spend, token usage and transcription usage for a User over a
+    half-open [from_date, to_date) period. total_spend_usd is token_spend_usd
+    (message runs) plus transcription_spend_usd."""
 
     user_id: UUID
     from_date: datetime
     to_date: datetime
     total_spend_usd: Decimal
+    token_spend_usd: Decimal
     input_token_count: int
     cache_read_token_count: int
     output_token_count: int
     total_token_count: int
+    transcription_duration_seconds: Decimal
+    transcription_spend_usd: Decimal
 
 
 @dataclass(frozen=True)
@@ -77,6 +82,19 @@ class ModelUsageSummary:
     total_token_count: int
 
 
+@dataclass(frozen=True)
+class TranscriptionUsageSummary:
+    """Aggregated USD spend and audio duration for a single transcription Provider
+    and model over a half-open [from_date, to_date) period."""
+
+    provider_id: UUID
+    provider_name: str
+    model_id: str
+    transcription_count: int
+    total_duration_seconds: Decimal
+    total_spend_usd: Decimal
+
+
 def _to_spend_limit(limit: UserSpendLimitSchema) -> UserSpendLimit:
     return UserSpendLimit(
         user_id=limit.user_id,
@@ -98,8 +116,11 @@ async def _select_spend_limit_row(
 async def select_user_spend_within_period(
     session: AsyncSession, from_date: datetime, to_date: datetime, user_id: UUID
 ) -> UserSpendSummary:
-    """Sums total_cost_usd and token counts across the User's message runs with
-    created_at in [from_date, to_date). Returns zeros when no runs fall in the period."""
+    """Sums the User's spend and usage with created_at in [from_date, to_date):
+    total_cost_usd and token counts across their message runs, plus the duration
+    and cost of their transcriptions. total_spend_usd includes both, so
+    transcriptions count towards the spend limit. Returns zeros when nothing falls
+    in the period."""
     row = (
         await session.execute(
             select(
@@ -122,24 +143,39 @@ async def select_user_spend_within_period(
             )
         )
     ).one()
-    total_spend_usd = row.total_spend_usd or Decimal("0")
+    token_spend_usd = row.total_spend_usd or Decimal("0")
     input_token_count = row.input_token_count or 0
     cache_read_token_count = row.cache_read_token_count or 0
     output_token_count = row.output_token_count or 0
     total_token_count = input_token_count + cache_read_token_count + output_token_count
+    transcriptions = await select_total_transcription_spend(
+        session=session, from_date=from_date, to_date=to_date, user_id=user_id
+    )
+    transcription_duration_seconds = sum(
+        (t.total_duration_seconds for t in transcriptions), Decimal("0")
+    )
+    transcription_spend_usd = sum(
+        (t.total_spend_usd for t in transcriptions), Decimal("0")
+    )
+    total_spend_usd = token_spend_usd + transcription_spend_usd
     log.debug(
         f"Spend for User {user_id} (from {from_date} to {to_date}): "
-        f"total_spend_usd={total_spend_usd}, total_token_count={total_token_count}."
+        f"total_spend_usd={total_spend_usd}, token_spend_usd={token_spend_usd}, "
+        f"transcription_spend_usd={transcription_spend_usd}, "
+        f"total_token_count={total_token_count}."
     )
     return UserSpendSummary(
         user_id=user_id,
         from_date=from_date,
         to_date=to_date,
         total_spend_usd=total_spend_usd,
+        token_spend_usd=token_spend_usd,
         input_token_count=input_token_count,
         cache_read_token_count=cache_read_token_count,
         output_token_count=output_token_count,
         total_token_count=total_token_count,
+        transcription_duration_seconds=transcription_duration_seconds,
+        transcription_spend_usd=transcription_spend_usd,
     )
 
 
@@ -315,6 +351,69 @@ async def select_total_spend(
     scope = f"User {user_id}" if user_id is not None else "all Users"
     log.debug(
         f"Total spend for {scope} (from {from_date} to {to_date}): "
+        f"{len(results)} models, "
+        f"total_spend_usd={sum(r.total_spend_usd for r in results)}."
+    )
+    return results
+
+
+async def select_total_transcription_spend(
+    session: AsyncSession,
+    from_date: datetime,
+    to_date: datetime,
+    user_id: UUID | None = None,
+) -> list[TranscriptionUsageSummary]:
+    """Sums transcription_cost_usd and duration_seconds across transcriptions with
+    created_at in [from_date, to_date), grouped by Provider and model. When user_id
+    is given, only that User's transcriptions are included; otherwise all Users.
+    Returns an empty list when no transcriptions fall in the period."""
+    filters = [
+        TranscriptionUsageSchema.created_at >= from_date,
+        TranscriptionUsageSchema.created_at < to_date,
+    ]
+    if user_id is not None:
+        filters.append(TranscriptionUsageSchema.user_id == user_id)
+    rows = (
+        await session.execute(
+            select(
+                ProviderSchema.id.label("provider_id"),
+                ProviderSchema.name.label("provider_name"),
+                TranscriptionUsageSchema.model_id,
+                func.count().label("transcription_count"),
+                func.coalesce(
+                    func.sum(TranscriptionUsageSchema.duration_seconds), Decimal("0")
+                ).label("total_duration_seconds"),
+                func.coalesce(
+                    func.sum(TranscriptionUsageSchema.transcription_cost_usd),
+                    Decimal("0"),
+                ).label("total_spend_usd"),
+            )
+            .join(
+                ProviderSchema,
+                TranscriptionUsageSchema.provider_id == ProviderSchema.id,
+            )
+            .where(*filters)
+            .group_by(
+                ProviderSchema.id,
+                ProviderSchema.name,
+                TranscriptionUsageSchema.model_id,
+            )
+        )
+    ).all()
+    results = [
+        TranscriptionUsageSummary(
+            provider_id=row.provider_id,
+            provider_name=row.provider_name,
+            model_id=row.model_id,
+            transcription_count=row.transcription_count,
+            total_duration_seconds=row.total_duration_seconds or Decimal("0"),
+            total_spend_usd=row.total_spend_usd or Decimal("0"),
+        )
+        for row in rows
+    ]
+    scope = f"User {user_id}" if user_id is not None else "all Users"
+    log.debug(
+        f"Total transcription spend for {scope} (from {from_date} to {to_date}): "
         f"{len(results)} models, "
         f"total_spend_usd={sum(r.total_spend_usd for r in results)}."
     )

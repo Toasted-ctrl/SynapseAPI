@@ -22,7 +22,8 @@ router = APIRouter()
 @router.get(
     "/user/me/spend",
     tags=["User"],
-    description="Returns the User's spend for the indicated period.",
+    description="Returns the User's spend for the indicated period. "
+    "total_spend_usd is token_spend_usd plus transcription_spend_usd.",
     response_model=UserSpendRead,
 )
 async def get_my_spend(
@@ -47,9 +48,12 @@ async def get_my_spend(
             to_date=usage.to_date,
             period=period,
             total_spend_usd=usage.total_spend_usd,
+            token_spend_usd=usage.token_spend_usd,
             input_token_count=usage.input_token_count,
             cache_read_token_count=usage.cache_read_token_count,
             output_token_count=usage.output_token_count,
             total_token_count=usage.total_token_count,
+            transcription_duration_seconds=usage.transcription_duration_seconds,
+            transcription_spend_usd=usage.transcription_spend_usd,
         ),
     )
