@@ -18,8 +18,8 @@ router = APIRouter()
 
 
 @router.post(
-    "/admin/user-spend/limit/{user_id}",
-    tags=["Admin / User Spend"],
+    "/admin/user-privileges/spend-limit/{user_id}",
+    tags=["Admin / User Privileges"],
     description="Configure a spend limit for a User. Requires Admin permissions.",
     response_model=UserSpendLimitRead,
     status_code=status.HTTP_201_CREATED,
