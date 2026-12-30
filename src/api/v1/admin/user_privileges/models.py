@@ -5,16 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 
-class TranscriptionAccessGrantCreate(BaseModel):
-    user_id: Annotated[
-        UUID, Field(description="ID of the User to grant transcription access to.")
-    ]
-
-
-class TranscriptionAccessUpdateCreate(BaseModel):
-    user_id: Annotated[
-        UUID, Field(description="ID of the User whose transcription access changes.")
-    ]
+class TranscriptionAccessUpdate(BaseModel):
     has_access: Annotated[
         bool,
         Field(description="True to enable transcription access, False to disable it."),

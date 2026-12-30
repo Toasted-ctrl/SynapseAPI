@@ -1,4 +1,5 @@
 from dataclasses import asdict
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,13 +12,13 @@ from database.transcription import (
 )
 from database.user import UserNotFoundError, select_user_person_record_by_user_id
 
-from .models import TranscriptionAccessGrantCreate, TranscriptionAccessRead
+from .models import TranscriptionAccessRead
 
 router = APIRouter()
 
 
 @router.post(
-    "/admin/user-privileges/transcription",
+    "/admin/user-privileges/transcription/{user_id}",
     tags=["Admin / User Privileges"],
     description="Grants a User access to the transcription functions. Requires Admin permissions.",
     response_model=TranscriptionAccessRead,
@@ -30,20 +31,18 @@ router = APIRouter()
     },
 )
 async def admin_grant_transcription_access(
-    payload: TranscriptionAccessGrantCreate,
+    user_id: UUID,
     session: AsyncSession = Depends(get_db_session),
     admin: UserAdminRecord = Depends(authorize_admin),
 ) -> TranscriptionAccessRead:
     try:
-        await select_user_person_record_by_user_id(
-            session=session, user_id=payload.user_id
-        )
+        await select_user_person_record_by_user_id(session=session, user_id=user_id)
     except UserNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
     try:
         access = await insert_transcription_access_by_user_id(
             session=session,
-            user_id=payload.user_id,
+            user_id=user_id,
             created_by=admin.id,
         )
     except TranscriptionAccessConflictError as e:
