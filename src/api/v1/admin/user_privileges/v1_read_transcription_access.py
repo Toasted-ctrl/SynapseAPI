@@ -1,4 +1,3 @@
-from dataclasses import asdict
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -6,30 +5,32 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.admin import authorize_admin
 from database.session import get_db_session
+from database.transcription import select_transcription_access_status_by_user_id
 from database.user import UserNotFoundError, select_user_person_record_by_user_id
-from database.user_usage import select_user_spend_limit_by_user_id
 
-from .models import UserSpendLimitRead
+from .models import TranscriptionAccessRead
 
 router = APIRouter()
 
 
 @router.get(
-    "/admin/user-spend/limit/{user_id}",
-    tags=["Admin / User Spend"],
-    description="Get a User's current spend limit. If no limit is configured, a "
-    "restricted limit of $0 (has_limit=True) is returned. Requires Admin permissions.",
-    response_model=UserSpendLimitRead,
-    dependencies=[Depends(authorize_admin)],
+    "/admin/user-privileges/transcription/{user_id}",
+    tags=["Admin / User Privileges"],
+    description="Returns whether a User currently has access to the transcription "
+    "functions. Requires Admin permissions.",
+    response_model=TranscriptionAccessRead,
     responses={status.HTTP_404_NOT_FOUND: {"description": "User does not exist."}},
+    dependencies=[Depends(authorize_admin)],
 )
-async def admin_get_user_spend_limit(
+async def admin_read_transcription_access(
     user_id: UUID,
     session: AsyncSession = Depends(get_db_session),
-) -> UserSpendLimitRead:
+) -> TranscriptionAccessRead:
     try:
         await select_user_person_record_by_user_id(session=session, user_id=user_id)
     except UserNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
-    limit = await select_user_spend_limit_by_user_id(session=session, user_id=user_id)
-    return UserSpendLimitRead(**asdict(limit))
+    has_access = await select_transcription_access_status_by_user_id(
+        session=session, user_id=user_id
+    )
+    return TranscriptionAccessRead(user_id=user_id, has_access=has_access)

@@ -3,17 +3,33 @@ from decimal import Decimal
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from db_helpers import make_session, params
+from db_helpers import (
+    CHECK_VIOLATION,
+    UNIQUE_VIOLATION,
+    integrity_error,
+    make_session,
+    params,
+    row,
+)
+from sqlalchemy.exc import IntegrityError
 
 from database.currency_conversion import ExchangeRateUnavailableError
+from database.schemas.transcription_access import TranscriptionAccessSchema
 from database.schemas.transcription_records import TranscriptionRecordSchema
 from database.schemas.transcription_usage import TranscriptionUsageSchema
 from database.transcription import (
+    TRANSCRIPTION_ACCESS_PK,
+    TranscriptionAccessConflictError,
+    TranscriptionAccessNotFoundError,
+    TranscriptionAccessRecord,
     TranscriptionRecord,
     TranscriptionUserAccessError,
     _cost_usd,
+    insert_transcription_access_by_user_id,
     insert_transcription_record_by_user_id,
+    select_transcription_access_status_by_user_id,
     select_user_transcription_access_by_user_id,
+    update_transcription_access_by_user_id,
 )
 
 USER_ID = uuid.uuid4()
@@ -191,6 +207,192 @@ class TestSelectUserTranscriptionAccessByUserId:
         with pytest.raises(TranscriptionUserAccessError) as exc_info:
             await select_user_transcription_access_by_user_id(
                 session=session, user_id=USER_ID
+            )
+
+        assert exc_info.value.user_id == USER_ID
+
+
+@pytest.mark.asyncio
+class TestSelectTranscriptionAccessStatusByUserId:
+    async def test_returns_true_when_access_is_granted(self):
+        session = make_session(execute=[True])
+
+        result = await select_transcription_access_status_by_user_id(
+            session=session, user_id=USER_ID
+        )
+
+        assert result is True
+
+    async def test_returns_false_when_access_is_disabled(self):
+        session = make_session(execute=[False])
+
+        result = await select_transcription_access_status_by_user_id(
+            session=session, user_id=USER_ID
+        )
+
+        assert result is False
+
+    async def test_returns_false_when_no_access_record_exists(self):
+        session = make_session(execute=[None])
+
+        result = await select_transcription_access_status_by_user_id(
+            session=session, user_id=USER_ID
+        )
+
+        assert result is False
+
+    async def test_queries_by_user_id(self):
+        session = make_session(execute=[True])
+
+        await select_transcription_access_status_by_user_id(
+            session=session, user_id=USER_ID
+        )
+
+        assert USER_ID in params(session.execute.call_args)
+
+
+@pytest.mark.asyncio
+class TestInsertTranscriptionAccessByUserId:
+    async def test_returns_record_with_access_granted(self):
+        session = make_session()
+
+        result = await insert_transcription_access_by_user_id(
+            session=session, user_id=USER_ID
+        )
+
+        assert result == TranscriptionAccessRecord(user_id=USER_ID, has_access=True)
+
+    async def test_adds_schema_with_correct_fields(self):
+        session = make_session()
+
+        await insert_transcription_access_by_user_id(session=session, user_id=USER_ID)
+
+        assert len(session.added) == 1
+        added = session.added[0]
+        assert isinstance(added, TranscriptionAccessSchema)
+        assert added.user_id == USER_ID
+        assert added.has_access is True
+
+    async def test_sets_created_and_updated_by_to_admin(self):
+        admin_id = uuid.uuid4()
+        session = make_session()
+
+        await insert_transcription_access_by_user_id(
+            session=session, user_id=USER_ID, created_by=admin_id
+        )
+
+        added = session.added[0]
+        assert added.created_by == admin_id
+        assert added.updated_by == admin_id
+
+    async def test_admin_columns_none_when_created_by_none(self):
+        session = make_session()
+
+        await insert_transcription_access_by_user_id(session=session, user_id=USER_ID)
+
+        added = session.added[0]
+        assert added.created_by is None
+        assert added.updated_by is None
+
+    async def test_raises_conflict_on_duplicate_primary_key(self):
+        session = make_session()
+        session.flush = AsyncMock(
+            side_effect=integrity_error(
+                UNIQUE_VIOLATION, constraint=TRANSCRIPTION_ACCESS_PK
+            )
+        )
+
+        with pytest.raises(
+            TranscriptionAccessConflictError, match="already exists"
+        ) as exc_info:
+            await insert_transcription_access_by_user_id(
+                session=session, user_id=USER_ID
+            )
+
+        assert exc_info.value.user_id == USER_ID
+        assert isinstance(exc_info.value.__cause__, IntegrityError)
+
+    async def test_reraises_unique_violation_on_other_constraint(self):
+        session = make_session()
+        session.flush = AsyncMock(
+            side_effect=integrity_error(UNIQUE_VIOLATION, constraint="other_key")
+        )
+
+        with pytest.raises(IntegrityError):
+            await insert_transcription_access_by_user_id(
+                session=session, user_id=USER_ID
+            )
+
+    async def test_reraises_non_unique_integrity_error(self):
+        session = make_session()
+        session.flush = AsyncMock(
+            side_effect=integrity_error(
+                CHECK_VIOLATION, constraint=TRANSCRIPTION_ACCESS_PK
+            )
+        )
+
+        with pytest.raises(IntegrityError):
+            await insert_transcription_access_by_user_id(
+                session=session, user_id=USER_ID
+            )
+
+
+@pytest.mark.asyncio
+class TestUpdateTranscriptionAccessByUserId:
+    async def test_disables_access_and_returns_record(self):
+        session = make_session(execute=[None, row(user_id=USER_ID, has_access=False)])
+
+        result = await update_transcription_access_by_user_id(
+            session=session, user_id=USER_ID, has_access=False
+        )
+
+        assert result == TranscriptionAccessRecord(user_id=USER_ID, has_access=False)
+
+    async def test_enables_access_and_returns_record(self):
+        session = make_session(execute=[None, row(user_id=USER_ID, has_access=True)])
+
+        result = await update_transcription_access_by_user_id(
+            session=session, user_id=USER_ID, has_access=True
+        )
+
+        assert result == TranscriptionAccessRecord(user_id=USER_ID, has_access=True)
+
+    async def test_single_update_statement_with_returning(self):
+        session = make_session(execute=[None, row(user_id=USER_ID, has_access=False)])
+
+        await update_transcription_access_by_user_id(
+            session=session, user_id=USER_ID, has_access=False
+        )
+
+        assert session.execute.await_count == 2
+        statement = session.execute.await_args_list[1].args[0]
+        sql = str(statement)
+        assert "UPDATE transcription_access" in sql
+        assert "RETURNING" in sql
+        bound = params(session.execute.await_args_list[1])
+        assert USER_ID in bound
+        assert False in bound
+
+    async def test_sets_audit_admin_before_updating(self):
+        admin_id = uuid.uuid4()
+        session = make_session(execute=[None, row(user_id=USER_ID, has_access=False)])
+
+        await update_transcription_access_by_user_id(
+            session=session, user_id=USER_ID, has_access=False, updated_by=admin_id
+        )
+
+        first_call = session.execute.await_args_list[0]
+        assert "set_config" in str(first_call.args[0])
+        assert str(admin_id) in params(first_call)
+
+    async def test_raises_when_access_record_not_found(self):
+        session = make_session(execute=[None, None])
+
+        with pytest.raises(
+            TranscriptionAccessNotFoundError, match="does not exist"
+        ) as exc_info:
+            await update_transcription_access_by_user_id(
+                session=session, user_id=USER_ID, has_access=False
             )
 
         assert exc_info.value.user_id == USER_ID

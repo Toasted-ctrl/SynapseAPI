@@ -6,39 +6,6 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 
-class UserSpendLimitCreate(BaseModel):
-    spend_limit_usd: Annotated[
-        Decimal,
-        Field(ge=0, description="Maximum allowed spend in USD."),
-    ]
-    has_limit: Annotated[
-        bool, Field(description="Whether the spend limit is enforced for the User.")
-    ] = True
-
-
-class UserSpendLimitUpdate(BaseModel):
-    """Fields to change on a User's spend limit. Omitted fields are left unchanged."""
-
-    spend_limit_usd: Annotated[
-        Decimal | None,
-        Field(ge=0, description="Maximum allowed spend in USD."),
-    ] = None
-    has_limit: Annotated[
-        bool | None,
-        Field(description="Whether the spend limit is enforced for the User."),
-    ] = None
-
-
-class UserSpendLimitRead(BaseModel):
-    user_id: Annotated[UUID, Field(description="ID of the User.")]
-    spend_limit_usd: Annotated[
-        Decimal, Field(description="Maximum allowed spend in USD.")
-    ]
-    has_limit: Annotated[
-        bool, Field(description="Whether the spend limit is enforced for the User.")
-    ]
-
-
 class ModelUsageSummaryRead(BaseModel):
     model_uuid: Annotated[UUID, Field(description="ID of the ProviderModel.")]
     model_name: Annotated[str, Field(description="Name of the ProviderModel.")]

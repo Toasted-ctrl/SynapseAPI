@@ -20,6 +20,9 @@ uv run mypy src             # type-check
 
 Ruff and mypy are both configured in `pyproject.toml`. Please fix any remaining `ruff check` errors by hand before opening the PR.
 
+> [!IMPORTANT]
+> We need help reviewing that our tests actually test the right thing — not just that they pass. If you read through a test and something looks off (asserting the wrong behavior, missing edge cases, mocking too much so the test proves nothing), please open an issue or PR. Fresh eyes on test semantics catch gaps that green checkmarks hide.
+
 `mypy src` currently passes with no errors, so please keep it that way. mypy runs with the Pydantic plugin, so it checks the fields and types of the API models too. Add type hints to new functions, including return types. Use `# type: ignore[<code>]` only as a last resort, and always with the specific error code.
 
 ## API model naming
