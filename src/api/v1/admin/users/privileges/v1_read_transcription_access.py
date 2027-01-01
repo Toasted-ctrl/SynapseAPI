@@ -14,7 +14,7 @@ router = APIRouter()
 
 
 @router.get(
-    "/admin/user-privileges/transcription/{user_id}",
+    "/admin/users/{user_id}/privileges/transcription",
     tags=["Admin / User Privileges"],
     description="Returns whether a User currently has access to the transcription "
     "functions. Requires Admin permissions.",
