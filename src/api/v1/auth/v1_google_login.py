@@ -34,6 +34,8 @@ from setup.application_user import (
     get_or_create_application_user,
 )
 
+from ._session_cookie import set_session_cookie
+
 log = get_logger()
 
 
@@ -202,15 +204,7 @@ async def google_callback(
 
     session_id = await insert_session(session=session, user_id=s_user.user_id)
 
-    response.set_cookie(
-        key="session_id",
-        value=session_id,
-        httponly=True,
-        secure=config.COOKIE_SECURE,
-        samesite="none" if config.COOKIE_SECURE else "lax",
-        max_age=config.COOKIE_MAX_AGE,
-        path="/",
-    )
+    set_session_cookie(response=response, session_id=session_id)
 
     log.debug(
         f"Set cookie for User ID: '{s_user.user_id}' for Client: '{s_user.client_id}'"

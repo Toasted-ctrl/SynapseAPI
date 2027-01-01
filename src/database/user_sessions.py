@@ -2,13 +2,14 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.logging import get_logger
 from security.hash import get_hash_sha256
 from security.secret import create_secret
 
+from .schemas.user_person import UserSchema
 from .schemas.user_sessions import UserSessionSchema
 
 log = get_logger()
@@ -59,3 +60,34 @@ async def select_user_web_session(
         log.warning(f"Invalid Session ID (hash prefix {session_id_hash[:10]}).")
         raise InvalidSessionIdError()
     return WebUserSessionSelect(user_id=s.user_id)
+
+
+async def delete_session_by_session_id(
+    session: AsyncSession, session_id: str, client_id: UUID
+) -> UUID:
+    """Stages deletion of the session with the given ID (not yet committed), if its
+    User belongs to the given Client. Expired sessions are deleted too.
+
+    Returns the user_id of the deleted session. Raises InvalidSessionIdError if no
+    session with that ID exists for a User of the Client."""
+    session_id_hash = get_hash_sha256(session_id)
+    user_id = (
+        await session.execute(
+            delete(UserSessionSchema)
+            .where(
+                UserSessionSchema.session_id_hash == session_id_hash,
+                UserSessionSchema.user_id.in_(
+                    select(UserSchema.id).where(UserSchema.client_id == client_id)
+                ),
+            )
+            .returning(UserSessionSchema.user_id)
+        )
+    ).scalar_one_or_none()
+    if user_id is None:
+        log.warning(
+            f"No session to delete for Client '{client_id}' "
+            f"(hash prefix {session_id_hash[:10]})."
+        )
+        raise InvalidSessionIdError()
+    log.debug(f"Deleted session of User '{user_id}'.")
+    return user_id

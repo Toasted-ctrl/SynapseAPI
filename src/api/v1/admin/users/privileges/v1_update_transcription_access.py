@@ -6,47 +6,46 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.admin import UserAdminRecord, authorize_admin
 from database.session import get_db_session
-from database.user import UserNotFoundError, select_user_person_record_by_user_id
-from database.user_usage import (
-    UserSpendLimitNotFoundError,
-    update_user_spend_limit_by_user_id,
+from database.transcription import (
+    TranscriptionAccessNotFoundError,
+    update_transcription_access_by_user_id,
 )
+from database.user import UserNotFoundError, select_user_person_record_by_user_id
 
-from .models import UserSpendLimitRead, UserSpendLimitUpdate
+from .models import TranscriptionAccessRead, TranscriptionAccessUpdate
 
 router = APIRouter()
 
 
-@router.patch(
-    "/admin/user-privileges/spend-limit/{user_id}",
+@router.put(
+    "/admin/users/{user_id}/privileges/transcription",
     tags=["Admin / User Privileges"],
-    description="Update a User's spend limit, e.g. raise the limit or disable it with "
-    "'has_limit'. Requires Admin permissions.",
-    response_model=UserSpendLimitRead,
+    description="Enables or disables a User's access to the transcription functions. "
+    "Requires Admin permissions.",
+    response_model=TranscriptionAccessRead,
     responses={
         status.HTTP_404_NOT_FOUND: {
-            "description": "User or spend limit does not exist."
-        }
+            "description": "User does not exist or has no transcription access record."
+        },
     },
 )
-async def admin_update_user_spend_limit(
+async def admin_update_transcription_access(
     user_id: UUID,
-    update: UserSpendLimitUpdate,
+    payload: TranscriptionAccessUpdate,
     session: AsyncSession = Depends(get_db_session),
     admin: UserAdminRecord = Depends(authorize_admin),
-) -> UserSpendLimitRead:
+) -> TranscriptionAccessRead:
     try:
         await select_user_person_record_by_user_id(session=session, user_id=user_id)
     except UserNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
     try:
-        updated = await update_user_spend_limit_by_user_id(
+        access = await update_transcription_access_by_user_id(
             session=session,
             user_id=user_id,
-            spend_limit_usd=update.spend_limit_usd,
-            has_limit=update.has_limit,
+            has_access=payload.has_access,
             updated_by=admin.id,
         )
-    except UserSpendLimitNotFoundError as e:
+    except TranscriptionAccessNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
-    return UserSpendLimitRead(**asdict(updated))
+    return TranscriptionAccessRead(**asdict(access))
