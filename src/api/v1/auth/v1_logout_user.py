@@ -37,12 +37,10 @@ async def logout_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Logout is only available for web app clients",
         )
-
     if not session_id:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing session cookie"
         )
-
     try:
         user_id = await delete_session_by_session_id(
             session=session, session_id=session_id, client_id=client.id
@@ -50,10 +48,7 @@ async def logout_user(
     except InvalidSessionIdError as e:
         # The cookie is left alone: it may hold a valid session of another Client.
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
-
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     delete_session_cookie(response=response)
-
     log.debug(f"Logged out User '{user_id}' of Client '{client.id}'.")
-
     return response
