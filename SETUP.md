@@ -348,13 +348,13 @@ curl http://localhost:8000/api/v1/user/me -H "X-API-Key: <your client api_key>"
 Then set a monthly limit in USD:
 
 ```bash
-curl -X POST http://localhost:8000/api/v1/admin/user-spend/limit/<user_id> \
+curl -X PATCH http://localhost:8000/api/v1/admin/users/<user_id>/privileges \
   -H "Content-Type: application/json" \
   -H "X-API-Key: <your client api_key>" \
-  -d '{ "spend_limit_usd": 10 }'
+  -d '{ "spend_limit": { "spend_limit_usd": 10 } }'
 ```
 
-To allow unlimited spend, send `{ "spend_limit_usd": 0, "has_limit": false }` instead. To change an existing limit, use `PATCH`.
+To allow unlimited spend, send `{ "spend_limit": { "has_limit": false } }` instead. The same request changes an existing limit. To also give the user transcription access, add `"transcription": { "has_access": true }`. `GET` on the same path shows the user's current privileges.
 
 List the models you can use:
 

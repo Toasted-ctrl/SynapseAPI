@@ -28,7 +28,7 @@ SynapseAPI is a lightweight gateway that sits between your apps and the LLM prov
 **Authentication**
 
 Every client authenticates with an API key. There are three client types:
-- `web_app`: a frontend app serving many users. Users log in with Google OAuth2 and are identified by a server-side session.
+- `web_app`: a frontend app serving many users. Users log in with Google OAuth2 and are identified by a server-side session, which ends when they log out.
 - `user_cli`: a single person calling the API directly, for example from scripts or a CLI. No login required.
 - `service_account`: an automated integration, such as a scheduler, that acts as its own user. No login required.
 
@@ -71,9 +71,9 @@ Every client authenticates with an API key. There are three client types:
 - Admins can list, grant and revoke users' access to MCP servers.
 - Admins can list, register, update and remove providers, including internal ones such as self-hosted Ollama instances. An update can change a provider's base URL, switch it to the Responses API, or enable/disable it. Disabled providers are hidden from users and can't be used for inference.
 - Admins can see which providers have an unexpired API key and add a key to a provider. Keys are stored encrypted and are never returned by the API.
-- Admins can look up users by email and view, set, or update their spend limit in USD (including disabling the limit).
+- Admins can look up users by email, and view or change all of a user's privileges in one request: transcription access and spend limit in USD (including disabling the limit).
 - Admins can see spend (in USD), token usage and transcription duration per model for the current or previous month, for a single user (along with their spend limit) or across all users.
-- Changes to providers, models, model pricing, sampling parameters, MCP servers and user spend limits are audit-logged: the database records when each change was made, which database role made it and which admin made it.
+- Changes to providers, models, model pricing, sampling parameters, MCP servers, user spend limits and transcription access are audit-logged: the database records when each change was made, which database role made it and which admin made it.
 
 ## Supported LLM Providers
 Every provider listed here has been tested and verified with a personally obtained API key.
@@ -139,7 +139,7 @@ curl -X POST http://localhost:8000/api/v1/inference/transcription \
 
 It returns the transcription's `transcription_id`, its `text` and its `transcription_cost_usd`.
 
-- **Access:** the user needs transcription access, which is set per user in the `transcription_access` table. `GET /user/me` shows it as `has_transcription_access`.
+- **Access:** the user needs transcription access, which an admin gives with `PATCH /admin/users/{user_id}/privileges`. `GET /user/me` shows it as `has_transcription_access`.
 - **Files:** at most 5 MB, ending in `.flac`, `.m4a`, `.mp3`, `.mp4`, `.mpeg`, `.mpga`, `.ogg`, `.wav` or `.webm`. Files that are too large, empty or in another format are refused before OpenAI is called.
 - **Setup:** the OpenAI provider needs an unexpired API key. The API key can also be sent as a Bearer token on this endpoint.
 
@@ -207,7 +207,7 @@ All endpoints are prefixed with `/api/v1`. Full interactive documentation is ava
 | Playground   | `POST, GET, PUT, DELETE /playground/conversational-agent`                 | Create and manage a single conversational agent |
 | Playground   | `POST, GET, PUT, DELETE /playground/decision-agent`                       | Create and manage a single decision agent       |
 | Share        | `GET, POST, DELETE /share/agent`                                          | List, grant, and revoke users' access to your agents |
-| Auth         | `GET /auth/google/login`, `GET /auth/google/callback`                     | Google login                                    |
+| Auth         | `GET /auth/google/login`, `GET /auth/google/callback`, `POST /auth/logout` | Google login, and logout for `web_app` clients (needs the API key and the session cookie; ends the session and removes the cookie) |
 | User         | `GET /user/me`                                                            | Current user                                    |
 | User         | `GET /user/me/spend?period=current_month\|last_month`                     | Your spend, token usage, transcription duration and spend limit for a month (default `current_month`) |
 | Documents    | `GET, DELETE /documents`                                                  | List and remove uploaded documents              |
@@ -222,7 +222,7 @@ All endpoints are prefixed with `/api/v1`. Full interactive documentation is ava
 | Admin        | `GET, POST, DELETE /admin/tools/mcp`, `PATCH /admin/tools/mcp/{mcp_id}`   | List (including disabled), register, update or remove MCP servers (Admin only) |
 | Admin        | `GET /admin/tools/mcp-access/{mcp_id}`, `POST, DELETE /admin/tools/mcp-access` | List, grant or revoke users' access to an MCP server (Admin only) |
 | Admin        | `GET /admin/users?email=`                                                 | Look up users and their client by email (Admin only) |
-| Admin        | `GET, POST, PATCH /admin/user-spend/limit/{user_id}`                      | View, set or update a user's spend limit in USD (Admin only) |
+| Admin        | `GET, PATCH /admin/users/{user_id}/privileges`                            | View or change a user's transcription access and spend limit in USD. A privilege without a record is created on the first change (Admin only) |
 | Admin        | `GET /admin/user-spend/user/{user_id}/summary?period=current_month\|last_month`, `GET /admin/user-spend/aggregate/summary?period=current_month\|last_month` | Spend, token usage and transcription duration per model for one user (with their limit) or across all users, for a month (default `current_month`) (Admin only) |
 
 ## Contributing
